@@ -5,9 +5,9 @@ extends "res://addons/ply2d/SpriteStack2D.gd"
 # When reflection_pass is enabled, slices mirror vertically across the water
 # plane so WaterZone can display a real-time distorted tank reflection.
 const VEHICLE_ASSETS := "res://assets/vehicles/wasteland/"
-const VOXEL_SIZE := 0.4
+const VOXEL_SIZE := 0.52
 const RUNNING_GEAR_SHADER := preload("res://shaders/ply_running_gear.gdshader")
-const TRACK_LINK_LENGTH := 3.29
+const TRACK_LINK_LENGTH := 8.225 * VOXEL_SIZE
 
 var mount_height := 0.0
 var contact_half_width := 14.0
@@ -25,6 +25,8 @@ var plan_scale := Vector2.ONE
 var wheel_turns := Vector4.ZERO
 var belt_links := Vector2.ZERO
 var front_wheel_angles := Vector2.ZERO
+var headlight_glow := 0.0
+var ambient_tint := Color.WHITE
 
 var _footprint_yaw := INF
 var _gear_mask: Texture2D
@@ -33,6 +35,8 @@ var _gear_material: ShaderMaterial
 var _front_wheel_sheet: Texture2D
 var _front_axle := Vector2.ZERO
 var _front_wheel_layers := 0
+var attached_barrel: Node2D
+var delegated_draw := false
 
 
 func load_vehicle(asset_name: String) -> Error:
@@ -108,6 +112,16 @@ func set_running_gear_phase(turns: Vector4, links: Vector2) -> void:
 		_gear_material.set_shader_parameter(&"belt_links", links)
 
 
+func set_headlight_glow(glow: float, ambient: Color) -> void:
+	if is_equal_approx(headlight_glow, glow) and ambient_tint.is_equal_approx(ambient):
+		return
+	headlight_glow = glow
+	ambient_tint = ambient
+	if _gear_material != null:
+		_gear_material.set_shader_parameter(&"headlight_glow", glow)
+		_gear_material.set_shader_parameter(&"ambient_tint", Vector3(ambient.r, ambient.g, ambient.b))
+
+
 func sync_ground_footprint(shape: ConvexPolygonShape2D, half_size: Vector2) -> void:
 	if is_equal_approx(_footprint_yaw, yaw):
 		return
@@ -156,6 +170,25 @@ func project_mount_point(point: Vector2, height: float) -> Vector2:
 		return point
 	var flat := Vector2(point.x, (point.y + height) / squash)
 	return _project_point(flat, height, false)
+
+
+func project_body_point(local_flat: Vector2, local_z: float) -> Vector2:
+	var flat := local_flat.rotated(yaw)
+	return _project_point(flat, mount_height + local_z, false)
+
+
+func body_point_3d(local_flat: Vector2, local_z: float) -> Vector3:
+	var flat := local_flat.rotated(yaw)
+	var posed := _apply_terrain_tilt(flat, mount_height + local_z)
+	var p_flat := Vector2(posed.x, posed.y)
+	var p_height := posed.z
+	if not is_zero_approx(roll_angle):
+		var distance_from_contact := contact_half_width + p_flat.dot(roll_side)
+		var across := distance_from_contact * cos(roll_angle) - p_height * sin(roll_angle)
+		var elevation := distance_from_contact * sin(roll_angle) + p_height * cos(roll_angle)
+		p_flat += roll_side * (across - distance_from_contact)
+		p_height = elevation
+	return Vector3(p_flat.x, p_flat.y, p_height)
 
 
 func _apply_terrain_tilt(flat: Vector2, height: float) -> Vector3:
@@ -213,7 +246,9 @@ func _project_point(flat: Vector2, height: float, for_shadow: bool) -> Vector2:
 
 
 func _draw() -> void:
-	if not _has_custom_projection() and plan_scale == Vector2.ONE:
+	if delegated_draw:
+		return
+	if not _has_custom_projection() and plan_scale == Vector2.ONE and attached_barrel == null:
 		super._draw()
 		return
 	if sheet == null or sheet.get_width() % slices != 0:
@@ -248,8 +283,37 @@ func _draw_layers(rect: Rect2, flat_mount: Vector2, texture_x: Vector2, texture_
 		front_wheels.append(_front_wheel_transform(flat_mount, texture_x, texture_y, -1.0, front_wheel_angles.x, for_shadow))
 		front_wheels.append(_front_wheel_transform(flat_mount, texture_x, texture_y, 1.0, front_wheel_angles.y, for_shadow))
 	var indices := range(slices - 1, -1, -stride) if reflection_pass else range(0, slices, stride)
+	var has_barrel: bool = (attached_barrel != null
+		and attached_barrel.get(&"sheet") != null
+		and int(attached_barrel.get(&"slices")) > 0
+		and (attached_barrel.get(&"sheet") as Texture2D).get_width() % int(attached_barrel.get(&"slices")) == 0)
+	var barrel_rect := Rect2()
+	var barrel_flat := Vector2.ZERO
+	var barrel_x_axis := Vector2.ZERO
+	var barrel_y_axis := Vector2.ZERO
+	var barrel_in_front := false
+	var barrel_sheet: Texture2D
+	var barrel_slices := 0
+	var barrel_mount := 0.0
+	if has_barrel:
+		barrel_sheet = attached_barrel.get(&"sheet") as Texture2D
+		barrel_slices = int(attached_barrel.get(&"slices"))
+		barrel_mount = float(attached_barrel.get(&"mount_height"))
+		var barrel_scale: Vector2 = attached_barrel.get(&"plan_scale")
+		var barrel_yaw: float = float(attached_barrel.get(&"yaw"))
+		var barrel_w := float(barrel_sheet.get_width()) / barrel_slices
+		var barrel_h := float(barrel_sheet.get_height())
+		barrel_rect = Rect2(-barrel_w * 0.5, -barrel_h * 0.5, barrel_w, barrel_h)
+		barrel_flat = Vector2(attached_barrel.position.x, (attached_barrel.position.y + barrel_mount) / squash)
+		var barrel_tex_x := (Vector2.RIGHT * barrel_scale.x).rotated(barrel_yaw)
+		var barrel_tex_y := (Vector2.DOWN * barrel_scale.y).rotated(barrel_yaw)
+		var barrel_base := _project_point(barrel_flat, barrel_mount, for_shadow)
+		barrel_x_axis = _project_point(barrel_flat + barrel_tex_x, barrel_mount, for_shadow) - barrel_base
+		barrel_y_axis = _project_point(barrel_flat + barrel_tex_y, barrel_mount, for_shadow) - barrel_base
+		barrel_in_front = -cos(barrel_yaw) > 0.0
+	var fill_half := not for_shadow and not reflection_pass and step > 0.34
+	var draw_offsets: PackedFloat32Array = PackedFloat32Array([0.0, 0.5]) if fill_half else PackedFloat32Array([0.0])
 	for layer: int in indices:
-		var ground_slice := _project_point(flat_mount, mount_height + layer * step, for_shadow)
 		var shade := 1.0 - height_shade * (1.0 - float(layer) / maxi(1, slices - 1))
 		var layer_tint := tint if for_shadow else Color(shade, shade, shade)
 		if reflection_pass:
@@ -257,10 +321,26 @@ func _draw_layers(rect: Rect2, flat_mount: Vector2, texture_x: Vector2, texture_
 			var ref_fade := lerpf(0.88, 0.42, float(layer) / maxi(1, slices - 1))
 			layer_tint = Color(shade * 0.72, shade * 0.92, shade * 1.0, ref_fade)
 		var region := Rect2(float(layer) * rect.size.x, 0.0, rect.size.x, rect.size.y)
-		if not front_wheels.is_empty() and layer < _front_wheel_layers:
-			_draw_front_wheels(rect, region, front_wheels, ground_slice - position, layer_tint)
-		draw_set_transform_matrix(Transform2D(x_axis, y_axis, ground_slice - position))
-		draw_texture_rect_region(sheet, rect, region, layer_tint)
+		for off: float in draw_offsets:
+			var slice_h := mount_height + (float(layer) + off) * step
+			var ground_slice := _project_point(flat_mount, slice_h, for_shadow)
+			if has_barrel and not barrel_in_front and layer < barrel_slices:
+				_draw_barrel_layer(barrel_sheet, barrel_mount, float(layer) + off, layer, barrel_rect, barrel_flat, barrel_x_axis, barrel_y_axis, step, layer_tint, for_shadow)
+			if not front_wheels.is_empty() and layer < _front_wheel_layers:
+				_draw_front_wheels(rect, region, front_wheels, ground_slice - position, layer_tint)
+			draw_set_transform_matrix(Transform2D(x_axis, y_axis, ground_slice - position))
+			draw_texture_rect_region(sheet, rect, region, layer_tint)
+			if has_barrel and barrel_in_front and layer < barrel_slices:
+				_draw_barrel_layer(barrel_sheet, barrel_mount, float(layer) + off, layer, barrel_rect, barrel_flat, barrel_x_axis, barrel_y_axis, step, layer_tint, for_shadow)
+
+
+func _draw_barrel_layer(barrel_sheet: Texture2D, barrel_mount: float, layer_height_index: float,
+		layer: int, barrel_rect: Rect2, barrel_flat: Vector2, barrel_x_axis: Vector2,
+		barrel_y_axis: Vector2, step: float, layer_tint: Color, for_shadow: bool) -> void:
+	var barrel_slice := _project_point(barrel_flat, barrel_mount + layer_height_index * step, for_shadow)
+	var barrel_region := Rect2(float(layer) * barrel_rect.size.x, 0.0, barrel_rect.size.x, barrel_rect.size.y)
+	draw_set_transform_matrix(Transform2D(barrel_x_axis, barrel_y_axis, barrel_slice - position))
+	draw_texture_rect_region(barrel_sheet, barrel_rect, barrel_region, layer_tint)
 
 
 func _front_wheel_transform(flat_mount: Vector2, texture_x: Vector2, texture_y: Vector2,

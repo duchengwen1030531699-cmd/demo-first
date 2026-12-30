@@ -5,8 +5,13 @@ const TruckActor = preload("res://scripts/truck_actor.gd")
 const WalkerActor = preload("res://scripts/walker_actor.gd")
 
 const PLAYER_HEALTH := 5
-const TRUCK_START := Vector2(-55.0, 56.0)
-const WALKER_START := Vector2(8.0, 42.0)
+const TRUCK_START := Vector2(-64.0, 62.0)
+const WALKER_START := Vector2(18.0, 44.0)
+const VIEWPORT_CENTER := Vector2(192.0, 108.0)
+const CAMERA_LOOKAHEAD_MAX := Vector2(82.0, 48.0)
+const CAMERA_LOOKAHEAD_DEADZONE := 0.08
+const CAMERA_LOOKAHEAD_SPEED := 7.5
+const CAMERA_SWITCH_SPEED := 12.0
 
 enum Phase { READY, ACTIVE, VICTORY, DEFEAT }
 
@@ -22,6 +27,9 @@ var enemy_shots := 0
 var damage_flash := 0.0
 var lost_cells := PackedFloat32Array()
 var _last_shooter_z := Tank.SHOT_HEIGHT
+var _camera_focus := Vector2.ZERO
+var _camera_lookahead := Vector2.ZERO
+var _camera_switching := false
 
 
 func _ready() -> void:
@@ -30,19 +38,19 @@ func _ready() -> void:
 
 
 func _setup_opponents() -> void:
-	tank.collision_mask = 1 | 4
+	tank.collision_mask = (1 | 2 | 4) if exploration_mode else (1 | 4)
 	if exploration_mode:
 		enemies.clear()
 		_setup_exploration_actors()
 		return
 	_add_enemy([
-		Vector2(-58, -29), Vector2(-39, -43), Vector2(-28, -26), Vector2(-51, -12),
+		Vector2(-70, -33), Vector2(-51, -47), Vector2(-40, -30), Vector2(-63, -16),
 	], 2, 20.0, 1.6)
 	_add_enemy([
-		Vector2(-2, -44), Vector2(22, -44), Vector2(24, -28), Vector2(2, -26),
+		Vector2(0, -54), Vector2(24, -54), Vector2(26, -38), Vector2(4, -36),
 	], 2, 22.0, 2.8)
 	_add_enemy([
-		Vector2(49, -29), Vector2(60, -12), Vector2(46, 9), Vector2(35, -7),
+		Vector2(66, -34), Vector2(78, -17), Vector2(64, 4), Vector2(52, -12),
 	], 3, 19.0, 4.1)
 
 
@@ -61,9 +69,11 @@ func _add_enemy(waypoints: Array[Vector2], health: int, speed: float, opening_de
 	yard.add_child(enemy)
 	enemy.fired.connect(_on_enemy_fire)
 	enemy.tread_landed.connect(_on_tread_landed)
-	enemy.water_rippled.connect(_on_water_rippled)
+	enemy.water_rippled.connect(_on_water_rippled.bind(enemy))
 	enemy.surface_fx_emitted.connect(_on_surface_fx)
 	water_zone.register_tank(enemy)
+	if day_night != null:
+		day_night.register_headlight(enemy, 39.2, 1.38, Color("#ffd59e"), 11.1, 10.8)
 	enemies.append(enemy)
 
 
@@ -71,14 +81,18 @@ func _setup_exploration_actors() -> void:
 	truck = TruckActor.new()
 	truck.name = "DeliveryTruck"
 	yard.add_child(truck)
-	truck.water_rippled.connect(_on_water_rippled)
+	truck.collision_mask = 1 | 2
+	truck.water_rippled.connect(_on_water_rippled.bind(truck))
 	truck.surface_fx_emitted.connect(_on_surface_fx)
 	water_zone.register_truck(truck)
+	if day_night != null:
+		day_night.register_headlight(truck, 33.2, 1.48, Color("#ffebc2"), 14.7, 9.3)
 
 	walker = WalkerActor.new()
 	walker.name = "NB3Walker"
 	yard.add_child(walker)
-	walker.water_rippled.connect(_on_water_rippled)
+	walker.collision_mask = 1 | 2
+	walker.water_rippled.connect(_on_water_rippled.bind(walker))
 	walker.surface_fx_emitted.connect(_on_surface_fx)
 	water_zone.register_walker(walker)
 
@@ -107,7 +121,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _select_actor(idx: int) -> void:
 	if actors.is_empty():
 		return
-	active_index = clampi(idx, 0, actors.size() - 1)
+	var next_index := clampi(idx, 0, actors.size() - 1)
+	if next_index != active_index:
+		active_index = next_index
+		_camera_switching = true
 
 
 func _active_actor() -> Node2D:
@@ -138,6 +155,41 @@ func _camera_deadzone() -> Rect2:
 	return super._camera_deadzone()
 
 
+func _should_sync_cursor_aim() -> bool:
+	return exploration_mode
+
+
+func _step_camera(delta: float) -> void:
+	if not exploration_mode:
+		super._step_camera(delta)
+		return
+	var actor := _active_actor()
+	if _camera_switching:
+		_camera_focus = _camera_focus.lerp(actor.position, clampf(delta * CAMERA_SWITCH_SPEED, 0.0, 1.0))
+		if _camera_focus.distance_squared_to(actor.position) < 0.25:
+			_camera_focus = actor.position
+			_camera_switching = false
+	else:
+		_camera_focus = actor.position
+
+	var target_lookahead := Vector2.ZERO
+	if has_cursor:
+		var raw := Vector2(
+			(cursor_screen.x - VIEWPORT_CENTER.x) / VIEWPORT_CENTER.x,
+			(cursor_screen.y - VIEWPORT_CENTER.y) / VIEWPORT_CENTER.y
+		)
+		var r := clampf(raw.length(), 0.0, 1.0)
+		if r > CAMERA_LOOKAHEAD_DEADZONE:
+			var t := clampf((r - CAMERA_LOOKAHEAD_DEADZONE) / (1.0 - CAMERA_LOOKAHEAD_DEADZONE), 0.0, 1.0)
+			var dir := raw / r
+			target_lookahead = Vector2(dir.x * CAMERA_LOOKAHEAD_MAX.x, dir.y * CAMERA_LOOKAHEAD_MAX.y) * t
+	_camera_lookahead = _camera_lookahead.lerp(target_lookahead, clampf(delta * CAMERA_LOOKAHEAD_SPEED, 0.0, 1.0))
+	if _camera_lookahead.length_squared() < 0.04 and target_lookahead == Vector2.ZERO:
+		_camera_lookahead = Vector2.ZERO
+
+	camera_pan = _clamp_camera_pan(_camera_focus - VIEWPORT_CENTER + _camera_lookahead)
+
+
 func _drive(delta: float) -> void:
 	var actor := _active_actor()
 	if actor == truck:
@@ -166,9 +218,20 @@ func _reset_objectives() -> void:
 			truck.position = _project(TRUCK_START)
 			truck.restore()
 			truck.set_yaw(truck.yaw_for(Vector2(1.0, -0.5)))
+			truck.reset_physics_interpolation()
 		if walker != null:
 			walker.position = _project(WALKER_START)
 			walker.restore()
+			walker.reset_physics_interpolation()
+		if exploration_mode:
+			_camera_focus = _active_actor().position
+			_camera_lookahead = Vector2.ZERO
+			_camera_switching = false
+			camera_pan = _clamp_camera_pan(_camera_focus - VIEWPORT_CENTER)
+			_prev_camera_pan = camera_pan
+			var view := camera_base
+			view.origin += -camera_pan
+			get_viewport().canvas_transform = view
 		aim = tank.position + Vector2(60, -20)
 		return
 	for enemy in enemies:
@@ -441,11 +504,12 @@ func _draw_hud() -> void:
 	hud.draw_string(font, Vector2(255, 24.5), "ELEV %+.1f  SPD %d%s" % [elev, spd, run_tag],
 		HORIZONTAL_ALIGNMENT_RIGHT, 118, 8, AMBER if not run_tag.is_empty() else MUTED)
 	# Bottom-left: compact single-line translucent key hint.
-	hud.draw_rect(Rect2(6, 197, 272, 14), panel_bg)
-	hud.draw_rect(Rect2(6, 197, 272, 14), border, false, 1.0)
-	var controls := "W/S Drive   A/D Steer   1-3 Switch   F4 Studio   F Reset"
+	var tod := day_night.preset_label() if day_night != null else "DAY"
+	hud.draw_rect(Rect2(6, 197, 290, 14), panel_bg)
+	hud.draw_rect(Rect2(6, 197, 290, 14), border, false, 1.0)
+	var controls := "W/S A/D  1-3 Swap  T:%s  F4 Studio  F Reset" % tod
 	if actor == walker:
-		controls = "WASD Move  Shift Run  1-3 Switch  F4 Studio  F Reset"
+		controls = "WASD Shift Run  1-3 Swap  T:%s  F4 Studio  F Reset" % tod
 	hud.draw_string(font, Vector2(11, 207), controls,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 8, PAPER)
 	# Bottom-right: compact translucent minimap.
@@ -459,7 +523,8 @@ func _draw_controls() -> void:
 	_key_label(80, "A/D", "Turn")
 	_key_label(148, "LMB", "Fire")
 	_key_label(225, "F", "Restart")
-	_key_label(296, "F2", "Range")
+	_key_label(292, "T", day_night.preset_label() if day_night != null else "DAY")
+	_key_label(340, "F2", "Range")
 
 
 func _draw_result() -> void:

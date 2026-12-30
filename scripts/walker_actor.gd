@@ -114,7 +114,7 @@ func apply_terrain(sample: Dictionary, delta: float) -> void:
 		water_rippled.emit(position, maxf(speed_ratio * 0.75, 0.30), sprint_splash)
 		_ripple_cooldown = 0.20 if sprint_splash else 0.28
 	elif in_water and _ripple_cooldown <= 0.0 and speed > 3.0:
-		_ripple_cooldown = 0.20 if sprint_splash else lerpf(0.65, 0.30, speed_ratio)
+		_ripple_cooldown = 0.26 if sprint_splash else lerpf(0.46, 0.30, speed_ratio)
 		water_rippled.emit(position, maxf(speed_ratio * 0.65, 0.25), sprint_splash)
 	_was_in_water = in_water
 

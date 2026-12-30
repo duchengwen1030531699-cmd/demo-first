@@ -25,6 +25,7 @@ func reset_patrol() -> void:
 	waypoint = 1
 	restore()
 	set_hull_yaw(yaw_for(position.direction_to(patrol[waypoint])))
+	reset_physics_interpolation()
 
 
 func step_ai(delta: float, player_center: Vector2) -> void:
@@ -47,7 +48,7 @@ func step_ai(delta: float, player_center: Vector2) -> void:
 	if position.distance_to(patrol[waypoint]) < 3.0:
 		waypoint = (waypoint + 1) % patrol.size()
 	drive(position.direction_to(patrol[waypoint]), speed, delta)
-	if get_slide_collision_count() > 0:
+	if last_collision != null:
 		waypoint = (waypoint + 1) % patrol.size()
 
 	time_to_shot -= delta

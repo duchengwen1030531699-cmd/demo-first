@@ -130,7 +130,9 @@ func _reset() -> void:
 	truck.position = project(SPAWN)
 	truck.restore()
 	truck.set_yaw(truck.yaw_for(Vector2(1.0, -0.5)))
+	truck.reset_physics_interpolation()
 	walker.position = project(WALK_ROUTE[0])
+	walker.reset_physics_interpolation()
 	walker_sprite.frame = 0
 	walk_target = 1
 	walk_clock = 0.0

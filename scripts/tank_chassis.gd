@@ -6,13 +6,14 @@ signal surface_fx_emitted(effect_id: StringName, point: Vector2, strength: float
 
 const Stack = preload("res://scripts/tank_stack.gd")
 const SQUASH := 0.5
-const FOOTPRINT_HALF_SIZE := Vector2(19.0, 29.2)
-const TREAD_HALF_WIDTH := 19.6
-const ROAD_WHEEL_RADIUS := 2.88
-const IDLER_RADIUS := 3.04
-const FORWARD_SPEED := 56.0
+const SCALE := Stack.VOXEL_SIZE / 0.4
+const FOOTPRINT_HALF_SIZE := Vector2(20.0, 31.2) * SCALE
+const TREAD_HALF_WIDTH := 19.6 * SCALE
+const ROAD_WHEEL_RADIUS := 2.88 * SCALE
+const IDLER_RADIUS := 3.04 * SCALE
+const FORWARD_SPEED := 68.0
 const REVERSE_SPEED := 23.0
-const DRIVE_ACCEL := 72.0
+const DRIVE_ACCEL := 96.0
 const SERVICE_BRAKE := 132.0
 const COAST_BRAKE := 89.0
 const PIVOT_TURN_RATE := 1.16
@@ -20,13 +21,13 @@ const MOVING_TURN_RATE := 0.67
 const TURN_ACCEL := 2.75
 const TURN_BRAKE := 4.1
 # The isometric map's two world-space axes each project at sqrt(2) on the ground.
-const TERRAIN_CONTACT := Vector2(17.0, 27.0) * 0.707107
-const GUN_MOUNT_HEIGHT := 13.2
-const GUN_HEIGHT := GUN_MOUNT_HEIGHT + 15.0 * Stack.VOXEL_SIZE
-const BARREL_REACH := 95.0 * Stack.VOXEL_SIZE
-const HIT_HEIGHT := 13.4
-const SHOT_HEIGHT := 10.45
-const HIT_RADIUS := 13.5
+const TERRAIN_CONTACT := Vector2(17.0, 27.0) * 0.707107 * SCALE
+const GUN_MOUNT_HEIGHT := 33.0 * Stack.VOXEL_SIZE
+const GUN_HEIGHT := GUN_MOUNT_HEIGHT + 12.0 * Stack.VOXEL_SIZE
+const BARREL_REACH := 115.0 * Stack.VOXEL_SIZE
+const HIT_HEIGHT := 33.5 * Stack.VOXEL_SIZE
+const SHOT_HEIGHT := 26.125 * Stack.VOXEL_SIZE
+const HIT_RADIUS := 13.5 * SCALE
 const ROCK_FREQUENCY := 22.0
 const ROCK_DAMPING := 8.0
 const SIDE_LIFT_RISE := 0.105
@@ -88,6 +89,7 @@ var _target_elevation := 0.0
 var _target_pitch := 0.0
 var _target_roll := 0.0
 var _turn_rate := 0.0
+var last_collision: KinematicCollision2D
 
 
 func _ready() -> void:
@@ -111,6 +113,8 @@ func _ready() -> void:
 	body_visual.add_child(hull)
 	body_visual.add_child(barrel)
 	body_visual.add_child(turret)
+	barrel.delegated_draw = true
+	turret.attached_barrel = barrel
 	set_hull_yaw(hull.yaw)
 	set_gun_heading(gun_heading)
 
@@ -161,7 +165,7 @@ func drive_tracks(throttle: float, steering: float, delta: float, constrain: Cal
 	lateral_slip_speed = absf(slide)
 	var motion := Vector2.UP.rotated(midway_yaw) * speed + across * slide
 	velocity = Vector2(motion.x, motion.y * SQUASH)
-	_move_with_tracks(start_yaw, constrain)
+	_move_with_tracks(start_yaw, delta, constrain)
 
 
 func stop_drive() -> void:
@@ -201,12 +205,14 @@ func drive(direction: Vector2, speed: float, delta: float, constrain: Callable =
 		var recombined := fwd * fwd_speed + rgt * lat_speed
 		velocity = Vector2(recombined.x, recombined.y * SQUASH)
 		velocity = velocity.limit_length(maxf(speed * terrain_speed_scale, 1.0) * 1.12)
-	_move_with_tracks(start_yaw, constrain)
+	_move_with_tracks(start_yaw, delta, constrain)
 
 
-func _move_with_tracks(start_yaw: float, constrain: Callable) -> void:
+func _move_with_tracks(start_yaw: float, delta: float, constrain: Callable) -> void:
 	var start := position
-	move_and_slide()
+	last_collision = move_and_collide(velocity * delta)
+	if last_collision != null:
+		velocity = Vector2.ZERO
 	if constrain.is_valid():
 		position = constrain.call(position)
 	var yaw_change := angle_difference(start_yaw, hull.yaw)
@@ -296,8 +302,8 @@ func apply_terrain(sample: Dictionary, delta: float) -> void:
 	if in_water and not _was_in_water:
 		water_rippled.emit(position, maxf(speed_ratio, 0.35), true)
 		_ripple_cooldown = 0.22
-	elif in_water and _ripple_cooldown <= 0.0:
-		var interval := lerpf(0.75, 0.20, speed_ratio)
+	elif in_water and speed > 2.5 and _ripple_cooldown <= 0.0:
+		var interval := lerpf(0.42, 0.24, speed_ratio)
 		_ripple_cooldown = interval
 		var rear := Vector2.DOWN.rotated(hull.yaw) * 6.0 * speed_ratio
 		var wake_point := position + Vector2(rear.x, rear.y * SQUASH)
@@ -340,6 +346,7 @@ func set_gun_heading(heading: Vector2) -> void:
 	turret.position = -Vector2(0, GUN_MOUNT_HEIGHT)
 	barrel.yaw = turret.yaw
 	barrel.position = turret.position - _gun_axis(recoil)
+	turret.queue_redraw()
 
 
 func _gun_axis(length: float) -> Vector2:
@@ -521,6 +528,7 @@ func wreck() -> void:
 func restore() -> void:
 	wrecked = false
 	stop_drive()
+	last_collision = null
 	hit_flash = 0.0
 	recoil = 0.0
 	rock_pose = Vector3.ZERO

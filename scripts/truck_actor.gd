@@ -11,18 +11,19 @@ signal surface_fx_emitted(effect_id: StringName, point: Vector2, strength: float
 
 const Stack = preload("res://scripts/tank_stack.gd")
 const SQUASH := 0.5
-const FOOTPRINT_HALF_SIZE := Vector2(11.75, 25.2)
-const TERRAIN_CONTACT := Vector2(10.2, 17.3) * 0.707107
-const TAIL_REACH := 26.4
-const BASE_SPEED := 66.0
-const WHEELBASE := 34.25
-const REAR_AXLE_OFFSET := 17.78
-const WHEEL_HALF_TRACK := 10.2
-const WHEEL_RADIUS := 4.8
+const SCALE := Stack.VOXEL_SIZE / 0.4
+const FOOTPRINT_HALF_SIZE := Vector2(13.0, 28.8) * SCALE
+const TERRAIN_CONTACT := Vector2(10.2, 17.3) * 0.707107 * SCALE
+const TAIL_REACH := 26.4 * SCALE
+const BASE_SPEED := 96.0
+const WHEELBASE := 34.25 * SCALE
+const REAR_AXLE_OFFSET := 17.78 * SCALE
+const WHEEL_HALF_TRACK := 10.2 * SCALE
+const WHEEL_RADIUS := 4.8 * SCALE
 const STEERING_RATE := 4.0
 const LOW_SPEED_STEER := 0.92
 const HIGH_SPEED_STEER := 0.50
-const REVERSE_SPEED_SCALE := 0.48
+const REVERSE_SPEED_SCALE := 0.62
 const ROCK_FREQUENCY := 25.0
 const ROCK_DAMPING := 7.2
 const MAX_TERRAIN_PITCH := 0.40
@@ -121,13 +122,13 @@ func drive(throttle: float, steer: float, speed_limit: float, delta: float,
 
 	var cap := speed_limit * terrain_speed_scale
 	var target_speed := throttle * cap * (REVERSE_SPEED_SCALE if throttle < 0.0 else 1.0)
-	var rate := 98.0 * terrain_accel_scale
+	var rate := 135.0 * terrain_accel_scale
 	if is_zero_approx(throttle):
-		rate = 73.0
+		rate = 95.0
 	elif target_speed * signed_speed < 0.0:
 		# Opposite input brakes to a stop before it picks up speed in reverse.
 		target_speed = 0.0
-		rate = 170.0 * terrain_accel_scale
+		rate = 225.0 * terrain_accel_scale
 	signed_speed = move_toward(signed_speed, target_speed, rate * delta)
 	var travel := signed_speed * delta
 
@@ -139,9 +140,13 @@ func drive(throttle: float, steer: float, speed_limit: float, delta: float,
 	lateral_slip_speed = absf(slip)
 	var motion := midway * travel + (forward.rotated(turn) - forward) * REAR_AXLE_OFFSET
 	motion += right * slip * delta
-	velocity = Vector2(motion.x, motion.y * SQUASH) / delta
+	var step_motion := Vector2(motion.x, motion.y * SQUASH)
+	velocity = step_motion / delta
 	var start := position
-	var collided := move_and_slide()
+	var collision := move_and_collide(step_motion)
+	var collided := collision != null
+	if collided:
+		velocity = Vector2.ZERO
 	if constrain.is_valid():
 		position = constrain.call(position)
 	var step := position - start
@@ -234,8 +239,8 @@ func apply_terrain(sample: Dictionary, delta: float) -> void:
 	if in_water and not _was_in_water:
 		water_rippled.emit(position, maxf(speed_ratio, 0.30), true)
 		_ripple_cooldown = 0.22
-	elif in_water and _ripple_cooldown <= 0.0:
-		_ripple_cooldown = lerpf(0.80, 0.18, speed_ratio)
+	elif in_water and speed > 2.5 and _ripple_cooldown <= 0.0:
+		_ripple_cooldown = lerpf(0.38, 0.22, speed_ratio)
 		var rear := Vector2.DOWN.rotated(stack.yaw) * 10.0 * speed_ratio
 		water_rippled.emit(position + Vector2(rear.x, rear.y * SQUASH), speed_ratio, speed_ratio > 0.72 and depth > 0.4)
 	_was_in_water = in_water

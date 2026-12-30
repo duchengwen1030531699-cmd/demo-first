@@ -9,6 +9,8 @@ const TerrainCatalog = preload("res://terrain_engine/terrain_catalog.gd")
 const ObstacleBuilder = preload("res://terrain_engine/obstacle_builder.gd")
 const VegetationSystem = preload("res://terrain_engine/vegetation_system.gd")
 const WaterZone = preload("res://scripts/water_zone.gd")
+const GroundTrails = preload("res://terrain_engine/ground_trails.gd")
+const DayNight = preload("res://terrain_engine/day_night_cycle.gd")
 const ICE_SHADER := preload("res://shaders/ice_surface.gdshader")
 const SHELL_TEXTURE := preload("res://assets/pixelfx/tank-shell.png")
 
@@ -41,11 +43,14 @@ var tank: Tank
 var feedback: Feedback
 var terrain := Terrain.new()
 var water_zone: WaterZone
+var ground_trails: GroundTrails
+var day_night: DayNight
 var ice_zones: Array[Polygon2D] = []
 var obstacle_nodes: Array[Node2D] = []
 var vegetation := VegetationSystem.new()
 var camera_base := Transform2D.IDENTITY
 var camera_pan := Vector2.ZERO
+var _prev_camera_pan := Vector2.ZERO
 var hull: SpriteStack2D
 var turret: SpriteStack2D
 var targets: Array[Target] = []
@@ -62,6 +67,8 @@ var ice_skid_fx := EffectAtlas.new()
 var font := ThemeDB.fallback_font
 var aim := Vector2(205, 95)
 var cursor_in_range := false
+var cursor_screen := Vector2(192.0, 108.0)
+var has_cursor := false
 var reload_left := 0.0
 var reload_notice := 0.0
 var reload_mechanism_pending := false
@@ -106,6 +113,7 @@ func _ready() -> void:
 	if ground != null:
 		ground.position = terrain.map_offset()
 		ground.z_index = -10
+	effect_nodes.z_index = 2
 	water_zone = WaterZone.new()
 	water_zone.name = "WaterZone"
 	water_zone.z_index = -5
@@ -113,9 +121,17 @@ func _ready() -> void:
 	move_child(water_zone, yard.get_index())
 	water_zone.setup(terrain, _project)
 	_build_ice_zone()
+	ground_trails = GroundTrails.new()
+	ground_trails.z_index = -3
+	add_child(ground_trails)
+	move_child(ground_trails, yard.get_index())
+	day_night = DayNight.new()
+	day_night.setup_terrain(terrain, _world_at)
+	add_child(day_night)
 	obstacle_nodes = ObstacleBuilder.build_obstacles(terrain, yard, _project)
 	vegetation.populate(terrain, yard, _project)
 	_build_tank()
+	day_night.register_headlight(tank, 39.2, 1.55, Color("#ffe6b3"), 11.1, 10.8)
 	_setup_opponents()
 	_reset_range()
 
@@ -180,7 +196,7 @@ func _build_tank() -> void:
 	tank.collision_mask = 1
 	yard.add_child(tank)
 	tank.tread_landed.connect(_on_tread_landed)
-	tank.water_rippled.connect(_on_water_rippled)
+	tank.water_rippled.connect(_on_water_rippled.bind(tank))
 	tank.surface_fx_emitted.connect(_on_surface_fx)
 	water_zone.register_tank(tank)
 	hull = tank.hull
@@ -213,6 +229,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_tree().change_scene_to_file("res://tank_battle.tscn")
 			KEY_F4:
 				get_tree().change_scene_to_file("res://vegetation_studio.tscn")
+			KEY_T:
+				if day_night != null:
+					day_night.cycle_preset()
 			KEY_SPACE:
 				_begin_round()
 
@@ -234,6 +253,8 @@ func _camera_deadzone() -> Rect2:
 
 
 func _update_cursor(point: Vector2) -> void:
+	cursor_screen = point
+	has_cursor = true
 	cursor_in_range = _view_field().has_point(point)
 	Input.set_default_cursor_shape(Input.CURSOR_CROSS if cursor_in_range else Input.CURSOR_ARROW)
 	if cursor_in_range:
@@ -250,14 +271,26 @@ func _physics_process(delta: float) -> void:
 		tank.set_gun_heading(_heading())
 	_advance_match(delta)
 	vegetation.step_interaction(_active_tanks(), delta)
+	ground_trails.step(_active_tanks(), delta)
+	ObstacleBuilder.update_sorting(obstacle_nodes, _active_tanks(), _world_at)
 	water_zone.sync_reflections(_world_at)
+	_prev_camera_pan = camera_pan
 	_step_camera(delta)
 	_step_audio(delta)
 	feedback.step(delta)
-	var view := camera_base
-	view.origin += (-camera_pan + feedback.camera_offset()).round()
-	get_viewport().canvas_transform = view
+	if day_night != null:
+		day_night.step(delta)
 	hud.queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	var frac := Engine.get_physics_interpolation_fraction()
+	var smooth_pan := _prev_camera_pan.lerp(camera_pan, frac)
+	var view := camera_base
+	view.origin += -smooth_pan + feedback.camera_offset()
+	get_viewport().canvas_transform = view
+	if _should_sync_cursor_aim() and has_cursor and cursor_in_range:
+		aim = view.affine_inverse() * cursor_screen
 
 
 func _active_actor() -> Node2D:
@@ -266,6 +299,18 @@ func _active_actor() -> Node2D:
 
 func _step_audio(delta: float) -> void:
 	feedback.step_engine(delta, tank.engine_load(), not tank.wrecked)
+
+
+func _should_sync_cursor_aim() -> bool:
+	return false
+
+
+func _clamp_camera_pan(pan: Vector2) -> Vector2:
+	var offset := terrain.map_offset()
+	var size := terrain.canvas_size()
+	var min_pan := offset
+	var max_pan := offset + size - Vector2(384.0, 216.0)
+	return Vector2(clampf(pan.x, min_pan.x, max_pan.x), clampf(pan.y, min_pan.y, max_pan.y))
 
 
 func _step_camera(delta: float) -> void:
@@ -284,12 +329,7 @@ func _step_camera(delta: float) -> void:
 	elif local.y > dz.end.y:
 		target.y += local.y - dz.end.y
 
-	var offset := terrain.map_offset()
-	var size := terrain.canvas_size()
-	var min_pan := offset
-	var max_pan := offset + size - Vector2(384.0, 216.0)
-	target.x = clampf(target.x, min_pan.x, max_pan.x)
-	target.y = clampf(target.y, min_pan.y, max_pan.y)
+	target = _clamp_camera_pan(target)
 	camera_pan = camera_pan.lerp(target, clampf(delta * 6.5, 0.0, 1.0))
 	if camera_pan.length_squared() < 0.04 and target == Vector2.ZERO:
 		camera_pan = Vector2.ZERO
@@ -367,6 +407,8 @@ func _play_muzzle(point: Vector2, heading: Vector2, scale_factor: float) -> void
 		sprite.rotation = (-heading).angle()
 	else:
 		sprite.rotation = heading.angle()
+	if day_night != null:
+		day_night.flash_at(point, 1.35, Color("#ffd184"), 0.14)
 
 
 func _play_armor_hit(point: Vector2, center: Vector2, direction: Vector2, lethal: bool,
@@ -377,6 +419,15 @@ func _play_armor_hit(point: Vector2, center: Vector2, direction: Vector2, lethal
 	blast.name = "ArmorBlast"
 	if lethal:
 		wreck_fx.emit_at(effect_nodes, center + Vector2(0, 4), 0.27, false, 0.0, delay)
+	if day_night != null:
+		var flash_radius := 2.1 if lethal else 1.55
+		var flash_dur := 0.34 if lethal else 0.20
+		if delay > 0.0:
+			var flash_tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+			flash_tween.tween_interval(delay)
+			flash_tween.tween_callback(day_night.flash_at.bind(anchor, flash_radius, Color("#ff9c42"), flash_dur))
+		else:
+			day_night.flash_at(anchor, flash_radius, Color("#ff9c42"), flash_dur)
 
 
 func _on_tread_landed(point: Vector2, strength: float) -> void:
@@ -385,17 +436,68 @@ func _on_tread_landed(point: Vector2, strength: float) -> void:
 	feedback.register_touchdown(strength, point.distance_to(tank.position))
 
 
-func _on_water_rippled(point: Vector2, speed_ratio: float, splash: bool) -> void:
-	var target_ripples := water_zone.ripples_for(_world_at(point))
-	if target_ripples == null:
-		return
-	var ripple_scale := lerpf(0.42, 0.62, speed_ratio)
-	var ripple := water_ripple_fx.emit_at(target_ripples, point, ripple_scale)
-	ripple.name = "WaterRipple"
-	ripple.modulate.a = lerpf(0.62, 0.90, speed_ratio)
-	if splash:
-		var burst := water_splash_fx.emit_at(effect_nodes, point, lerpf(0.30, 0.46, speed_ratio))
-		burst.name = "WaterSplash"
+func _on_water_rippled(point: Vector2, speed_ratio: float, splash: bool, actor: Node2D = null) -> void:
+	var wp := _world_at(point)
+	if actor != null and actor.get(&"turret") != null:
+		var hull_node := actor.get(&"hull") as Node2D
+		var yaw := float(hull_node.get(&"yaw")) if hull_node != null and hull_node.get(&"yaw") != null else 0.0
+		var vel: Vector2 = (actor as CharacterBody2D).velocity if actor is CharacterBody2D else Vector2.ZERO
+		var fwd_dir := Vector2.UP.rotated(yaw)
+		var fwd_speed := Vector2(vel.x, vel.y / SQUASH).dot(fwd_dir)
+		var travel_sign := -1.0 if fwd_speed < -1.0 else 1.0
+		var rear_off := -fwd_dir * travel_sign * 18.0
+		var wake_pt := point + Vector2(rear_off.x, rear_off.y * SQUASH)
+		water_zone.spawn_wake(
+			_world_at(wake_pt),
+			wake_pt,
+			yaw,
+			travel_sign,
+			Tank.TREAD_HALF_WIDTH * 1.02,
+			lerpf(18.0, 26.0, speed_ratio),
+			lerpf(16.0, 26.0, speed_ratio),
+			1.15,
+			lerpf(0.72, 0.94, speed_ratio)
+		)
+		if splash:
+			water_zone.spawn_ripple(wp, point, 18.0, 42.0, 1.0, 0.82)
+			var burst := water_splash_fx.emit_at(effect_nodes, wake_pt, lerpf(0.30, 0.46, speed_ratio))
+			burst.name = "WaterSplash"
+			burst.z_as_relative = false
+			burst.z_index = -3
+	elif actor != null and actor.get(&"stack") != null:
+		var stack_node := actor.get(&"stack") as Node2D
+		var yaw := float(stack_node.get(&"yaw")) if stack_node != null and stack_node.get(&"yaw") != null else 0.0
+		var vel: Vector2 = (actor as CharacterBody2D).velocity if actor is CharacterBody2D else Vector2.ZERO
+		var fwd_dir := Vector2.UP.rotated(yaw)
+		var fwd_speed := Vector2(vel.x, vel.y / SQUASH).dot(fwd_dir)
+		var travel_sign := -1.0 if fwd_speed < -1.0 else 1.0
+		var rear_off := -fwd_dir * travel_sign * 15.0
+		var wake_pt := point + Vector2(rear_off.x, rear_off.y * SQUASH)
+		var half_track := float(actor.get(&"WHEEL_HALF_TRACK")) * 1.08 if actor.get(&"WHEEL_HALF_TRACK") != null else 14.0
+		water_zone.spawn_wake(
+			_world_at(wake_pt),
+			wake_pt,
+			yaw,
+			travel_sign,
+			half_track,
+			lerpf(14.0, 20.0, speed_ratio),
+			lerpf(12.0, 19.0, speed_ratio),
+			1.0,
+			lerpf(0.68, 0.90, speed_ratio)
+		)
+		if splash:
+			water_zone.spawn_ripple(wp, point, 12.0, 30.0, 0.90, 0.78)
+			var burst := water_splash_fx.emit_at(effect_nodes, wake_pt, lerpf(0.26, 0.40, speed_ratio))
+			burst.name = "WaterSplash"
+			burst.z_as_relative = false
+			burst.z_index = -3
+	else:
+		water_zone.spawn_ripple(wp, point, 3.0, lerpf(12.0, 16.5, speed_ratio), 0.85, lerpf(0.62, 0.84, speed_ratio))
+		if splash:
+			var burst := water_splash_fx.emit_at(effect_nodes, point, lerpf(0.18, 0.28, speed_ratio))
+			burst.name = "WaterSplash"
+			burst.z_as_relative = false
+			burst.z_index = -3
 
 
 func _on_surface_fx(effect_id: StringName, point: Vector2, strength: float) -> void:
@@ -519,6 +621,7 @@ func _reset_range() -> void:
 	tank.position = _project(START)
 	tank.restore()
 	tank.set_hull_yaw(tank.yaw_for(Vector2(1, -0.5)))
+	tank.reset_physics_interpolation()
 	reload_left = 0.0
 	reload_notice = 0.0
 	reload_mechanism_pending = false
@@ -526,9 +629,16 @@ func _reset_range() -> void:
 	hits = 0
 	cleared = 0
 	feedback.reset()
+	if day_night != null:
+		day_night.clear_flashes()
 	camera_pan = Vector2.ZERO
+	_prev_camera_pan = camera_pan
+	cursor_screen = Vector2(192.0, 108.0)
+	has_cursor = false
 	get_viewport().canvas_transform = camera_base
 	water_zone.clear_ripples()
+	if ground_trails != null:
+		ground_trails.clear()
 	for effect in effect_nodes.get_children():
 		effect.queue_free()
 	_reset_objectives()
