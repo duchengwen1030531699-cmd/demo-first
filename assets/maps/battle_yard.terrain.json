@@ -23,6 +23,12 @@
       "margin": 8.0
     },
     {
+      "id": "burnt_roadside",
+      "type": "grass",
+      "rect": [75, 20, 42, 46],
+      "margin": 5.0
+    },
+    {
       "id": "west_flank_mound",
       "type": "slope",
       "center": [-115, -55],
@@ -190,7 +196,7 @@
       "center": [-88, 24],
       "axis": "x",
       "segments": 3,
-      "height": 18.0,
+      "height": 21.0,
       "blocks_shots": true
     },
     {
@@ -199,7 +205,7 @@
       "center": [96, -18],
       "axis": "y",
       "segments": 3,
-      "height": 18.0,
+      "height": 21.0,
       "blocks_shots": true
     },
     {
@@ -208,7 +214,7 @@
       "center": [-8, 92],
       "axis": "x",
       "segments": 3,
-      "height": 18.0,
+      "height": 21.0,
       "blocks_shots": true
     },
     {
@@ -217,25 +223,25 @@
       "center": [-225, 45],
       "axis": "x",
       "segments": 4,
-      "height": 18.0,
+      "height": 21.0,
       "blocks_shots": true
     },
     {
       "id": "snow_bunker",
       "type": "bunker_block",
       "center": [215, -145],
-      "size": [26, 16],
-      "height": 15.0,
-      "theme": "snow",
+      "size": [33, 21],
+      "height": 24.0,
+      "theme": "ruin_snow",
       "blocks_shots": true
     },
     {
       "id": "north_bunker",
       "type": "bunker_block",
       "center": [-65, -125],
-      "size": [24, 14],
-      "height": 14.0,
-      "theme": "concrete",
+      "size": [32, 20],
+      "height": 25.0,
+      "theme": "ruin",
       "blocks_shots": true
     },
     {
@@ -260,69 +266,75 @@
       "id": "far_east_bunker",
       "type": "bunker_block",
       "center": [315, -170],
-      "size": [26, 16],
-      "height": 15.0,
-      "theme": "snow",
+      "size": [33, 21],
+      "height": 24.0,
+      "theme": "ruin_snow",
       "blocks_shots": true
     },
     {
       "id": "marsh_wall",
       "type": "bunker_block",
       "center": [-145, 145],
-      "size": [24, 12],
-      "height": 13.0,
-      "theme": "concrete",
+      "size": [31, 18],
+      "height": 22.0,
+      "theme": "ruin",
       "blocks_shots": true
     }
   ],
   "vegetation": [
     {
+      "zone_id": "burnt_roadside",
+      "count": 3,
+      "seed": 450,
+      "weights": { "charred_tree": 3, "dead_tree": 2 }
+    },
+    {
       "zone_id": "west_flank_mound",
-      "count": 18,
+      "count": 14,
       "seed": 101,
-      "weights": { "grass_meadow_01": 4, "flower_wild_01": 4, "flower_lavender_01": 3, "bush_01": 3, "bush_blossom_01": 3, "green_tree_01": 2, "tree_birch_01": 2, "maple_01": 2, "mossy_rock": 2 }
+      "weights": { "dry_grass": 5, "ash_fern": 3, "dead_tree": 4, "charred_tree": 6, "ash_rock": 2 }
     },
     {
       "zone_id": "northwest_ridge",
-      "count": 28,
+      "count": 23,
       "seed": 202,
-      "weights": { "grass_clover_01": 4, "flower_wild_01": 3, "bush_emerald_01": 4, "bush_autumn_01": 3, "tree_emerald_01": 3, "tree_oak_01": 3, "maple_01": 3, "tree_birch_01": 2, "mossy_rock": 2 }
+      "weights": { "dry_grass": 4, "ash_fern": 3, "dead_tree": 5, "charred_tree": 6, "ash_rock": 2 }
     },
     {
       "zone_id": "north_bastion_hill",
-      "count": 24,
+      "count": 20,
       "seed": 303,
-      "weights": { "grass_meadow_01": 3, "grass_clover_01": 3, "bush_emerald_01": 3, "bush_01": 3, "tree_oak_01": 3, "green_tree_01": 3, "tree_emerald_01": 2, "maple_01": 2, "mossy_rock": 2 }
+      "weights": { "dry_grass": 5, "ash_fern": 3, "dead_tree": 5, "charred_tree": 5, "ash_rock": 2 }
     },
     {
       "zone_id": "south_berm",
-      "count": 22,
+      "count": 18,
       "seed": 404,
-      "weights": { "grass_meadow_01": 4, "flower_wild_01": 4, "flower_lavender_01": 3, "bush_01": 3, "bush_blossom_01": 3, "tree_oak_01": 2, "green_tree_01": 2, "tree_sakura_01": 2, "mossy_rock": 2 }
+      "weights": { "dry_grass": 6, "ash_fern": 3, "dead_tree": 4, "charred_tree": 5, "ash_rock": 3 }
     },
     {
       "zone_id": "west_meadow",
-      "count": 38,
+      "count": 25,
       "seed": 505,
-      "weights": { "grass_meadow_01": 6, "flower_wild_01": 6, "flower_lavender_01": 5, "bush_01": 4, "bush_blossom_01": 4, "bush_autumn_01": 3, "green_tree_01": 3, "tree_oak_01": 3, "tree_birch_01": 3, "tree_sakura_01": 2, "maple_01": 3, "mossy_rock": 3 }
+      "weights": { "dry_grass": 5, "ash_fern": 3, "dead_tree": 5, "charred_tree": 7, "ash_rock": 3 }
     },
     {
       "zone_id": "southwest_meadow",
-      "count": 28,
+      "count": 22,
       "seed": 606,
-      "weights": { "grass_meadow_01": 4, "grass_clover_01": 4, "flower_wild_01": 4, "flower_lavender_01": 4, "bush_01": 3, "bush_blossom_01": 3, "tree_oak_01": 3, "tree_birch_01": 2, "tree_emerald_01": 2, "mossy_rock": 2 }
+      "weights": { "dry_grass": 6, "ash_fern": 3, "dead_tree": 5, "charred_tree": 5, "ash_rock": 3 }
     },
     {
       "zone_id": "northeast_snowfield",
-      "count": 20,
+      "count": 14,
       "seed": 707,
-      "weights": { "tree_frost_01": 7, "bush_frost_01": 4, "mossy_rock": 1 }
+      "weights": { "dead_tree": 6, "charred_tree": 3, "ash_fern": 3, "ash_rock": 2 }
     },
     {
       "zone_id": "east_snow_drift",
-      "count": 14,
+      "count": 9,
       "seed": 808,
-      "weights": { "tree_frost_01": 6, "bush_frost_01": 3 }
+      "weights": { "dead_tree": 4, "charred_tree": 4, "ash_fern": 3 }
     }
   ]
 }

@@ -12,7 +12,7 @@ const WATER_SHADER := preload("res://shaders/water_surface.gdshader")
 const REFLECTION_SHADER := preload("res://shaders/water_reflection.gdshader")
 
 var terrain: Terrain
-var ripples := Node2D.new()  # Convenience pointer to first pond for legacy tests.
+var ripples: Node2D  # Convenience pointer to the first pond's ripple container.
 var _ponds: Array[Dictionary] = []
 var _registered_tanks: Array[Tank] = []
 var _reflection_material := ShaderMaterial.new()
@@ -22,6 +22,7 @@ func setup(terrain_field: Terrain, project_fn: Callable) -> void:
 	terrain = terrain_field
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_reflection_material.shader = REFLECTION_SHADER
+	ripples = null
 	_ponds.clear()
 
 	var zones := terrain.water_zones()
@@ -115,7 +116,7 @@ func pond_count() -> int:
 
 func ripples_for(world_pos: Vector2) -> Node2D:
 	if _ponds.is_empty():
-		return ripples
+		return null
 	var idx := terrain.water_zone_index_at(world_pos)
 	if idx >= 0 and idx < _ponds.size():
 		return _ponds[idx]["ripples"]
@@ -138,6 +139,7 @@ func register_tank(tank: Tank) -> void:
 			copy.slices = source.slices
 			copy.squash = source.squash
 			copy.spacing = source.spacing
+			copy.plan_scale = source.plan_scale
 			copy.height_shade = source.height_shade
 			copy.shadow = false
 			copy.mount_height = source.mount_height
@@ -145,6 +147,7 @@ func register_tank(tank: Tank) -> void:
 			copy.reflection_pass = true
 			copy.reflection_y_offset = 4.0
 			copy.material = _reflection_material
+			copy.mirror_running_gear(source, _reflection_material)
 			proxy.add_child(copy)
 			parts.append(copy)
 
@@ -172,11 +175,13 @@ func register_truck(truck: Node2D) -> void:
 		copy.slices = src.slices
 		copy.squash = src.squash
 		copy.spacing = src.spacing
+		copy.plan_scale = src.plan_scale
 		copy.height_shade = src.height_shade
 		copy.shadow = false
 		copy.reflection_pass = true
 		copy.reflection_y_offset = 4.0
 		copy.material = _reflection_material
+		copy.mirror_running_gear(src, _reflection_material)
 		proxy.add_child(copy)
 		(pond["entries"] as Array).append({
 			"kind": "stack",
@@ -243,7 +248,9 @@ func sync_reflections(world_at_fn: Callable) -> void:
 				var dst: Stack = parts[i]
 				dst.sheet = src.sheet
 				dst.yaw = src.yaw
-				dst.position = Vector2(src.position.x, -src.position.y * 0.45)
+				dst.position = src.position
+				dst.set_running_gear_phase(src.wheel_turns, src.belt_links)
+				dst.set_front_wheel_angles(src.front_wheel_angles)
 				dst.set_contact_roll(src.roll_side, src.roll_angle)
 				dst.set_terrain_pose(src.terrain_pitch, src.terrain_roll,
 					src.terrain_elevation, src.water_submerge, src.tilt_yaw)

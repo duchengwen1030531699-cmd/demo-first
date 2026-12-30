@@ -522,14 +522,17 @@ func _unprojected_to_world(vec: Vector2) -> Vector2:
 	return Vector2(sy + vec.x * 0.5, sy - vec.x * 0.5)
 
 
-func sample_tank(world_pos: Vector2, yaw: float) -> Dictionary:
+func sample_tank(world_pos: Vector2, yaw: float,
+		contact: Vector2 = Vector2(SAMPLE_HALF_WIDTH, SAMPLE_HALF_LENGTH)) -> Dictionary:
 	var forward := _unprojected_to_world(Vector2.UP.rotated(yaw)).normalized()
 	var right := _unprojected_to_world(Vector2.RIGHT.rotated(yaw)).normalized()
 
-	var fl := world_pos + forward * SAMPLE_HALF_LENGTH - right * SAMPLE_HALF_WIDTH
-	var fr := world_pos + forward * SAMPLE_HALF_LENGTH + right * SAMPLE_HALF_WIDTH
-	var rl := world_pos - forward * SAMPLE_HALF_LENGTH - right * SAMPLE_HALF_WIDTH
-	var rr := world_pos - forward * SAMPLE_HALF_LENGTH + right * SAMPLE_HALF_WIDTH
+	var front := forward * contact.y
+	var side := right * contact.x
+	var fl := world_pos + front - side
+	var fr := world_pos + front + side
+	var rl := world_pos - front - side
+	var rr := world_pos - front + side
 
 	var h_fl := height_at(fl)
 	var h_fr := height_at(fr)
@@ -542,8 +545,8 @@ func sample_tank(world_pos: Vector2, yaw: float) -> Dictionary:
 	var right_avg := (h_fr + h_rr) * 0.5
 
 	var elevation := (h_fl + h_fr + h_rl + h_rr) * 0.25
-	var pitch := atan2(front_avg - rear_avg, SAMPLE_HALF_LENGTH * 2.0)
-	var roll := atan2(right_avg - left_avg, SAMPLE_HALF_WIDTH * 2.0)
+	var pitch := atan2(front_avg - rear_avg, contact.y * 2.0)
+	var roll := atan2(right_avg - left_avg, contact.x * 2.0)
 
 	var surface := primary_surface_at(world_pos)
 	var material := Catalog.get_material(surface)
@@ -560,7 +563,7 @@ func sample_tank(world_pos: Vector2, yaw: float) -> Dictionary:
 		"roughness": rough,
 		"water_depth": water_depth,
 		"center_water_depth": center_depth,
-		"slope_along_heading": (front_avg - rear_avg) / (SAMPLE_HALF_LENGTH * 2.0),
+		"slope_along_heading": (front_avg - rear_avg) / (contact.y * 2.0),
 		"in_crater": crater_factor_at(world_pos) > 0.5,
 		"near_water": is_near_water(world_pos),
 		"surface": surface,

@@ -5,11 +5,6 @@ extends RefCounted
 # Reads the `obstacles` array parsed by TerrainFieldEngine and creates
 # StaticBody2D colliders (collision_layer = 1) plus visuals inside `$Yard`.
 #
-# - `wall_segment`: reuses the project's existing res://assets/wall.png
-#   segmented wall pattern from scripts/street.gd.
-# - `bunker_block` / `rock_barrier`: procedural shaded isometric 3D block.
-
-const WALL_TEXTURE := preload("res://assets/wall.png")
 const TerrainEngine = preload("res://terrain_engine/terrain_field.gd")
 
 const THEMES := {
@@ -17,6 +12,8 @@ const THEMES := {
 	"snow": [Color("#d9ebf0"), Color("#8ea8b5"), Color("#6b8391"), Color("#f2fafc")],
 	"ice": [Color("#a8dced"), Color("#5d93ad"), Color("#42728a"), Color("#dcf6fc")],
 	"rock": [Color("#857b6c"), Color("#595148"), Color("#403a35"), Color("#b3a58f")],
+	"ruin": [Color("#8e8372"), Color("#655b4e"), Color("#4e453e"), Color("#ada08a")],
+	"ruin_snow": [Color("#a0aaa5"), Color("#727b78"), Color("#535b5e"), Color("#c2c8bd")],
 }
 
 
@@ -25,23 +22,18 @@ class IsometricBoxVisual extends Node2D:
 	var height := 14.0
 	var squash := 0.5
 	var palette: Array = []
+	var anchor_offset := Vector2.ZERO
+	var wear_pattern := 0
 
 	func _draw() -> void:
 		var hx := half_size.x
 		var hy := half_size.y
-		var front_y := hy
-		var pts_base := [
-			_iso(Vector2(-hx, -hy - front_y), 0.0),
-			_iso(Vector2(hx, -hy - front_y), 0.0),
-			_iso(Vector2(hx, hy - front_y), 0.0),
-			_iso(Vector2(-hx, hy - front_y), 0.0),
-		]
-		var pts_top := [
-			_iso(Vector2(-hx, -hy - front_y), height),
-			_iso(Vector2(hx, -hy - front_y), height),
-			_iso(Vector2(hx, hy - front_y), height),
-			_iso(Vector2(-hx, hy - front_y), height),
-		]
+		var corners := [Vector2(-hx, -hy), Vector2(hx, -hy), Vector2(hx, hy), Vector2(-hx, hy)]
+		var pts_base := PackedVector2Array()
+		var pts_top := PackedVector2Array()
+		for corner: Vector2 in corners:
+			pts_base.append(_iso(corner - anchor_offset, 0.0))
+			pts_top.append(_iso(corner - anchor_offset, height))
 		# Cast subtle ground shadow.
 		draw_colored_polygon(PackedVector2Array([
 			pts_base[0] + Vector2(3, 2),
@@ -53,10 +45,27 @@ class IsometricBoxVisual extends Node2D:
 		draw_colored_polygon(PackedVector2Array([pts_top[1], pts_top[2], pts_base[2], pts_base[1]]), palette[1])
 		# Left face
 		draw_colored_polygon(PackedVector2Array([pts_top[2], pts_top[3], pts_base[3], pts_base[2]]), palette[2])
+		if wear_pattern > 0:
+			_draw_wear(pts_top[1], pts_top[2], palette[1], 0.19)
+			_draw_wear(pts_top[2], pts_top[3], palette[2], 0.45)
 		# Top face
 		draw_colored_polygon(PackedVector2Array(pts_top), palette[0])
 		# Crisp lit bevel rim
 		draw_polyline(PackedVector2Array([pts_top[0], pts_top[1], pts_top[2], pts_top[3], pts_top[0]]), palette[3], 1.0)
+		if wear_pattern > 0:
+			var chipped_at := pts_top[2].lerp(pts_top[3], 0.23 + 0.15 * (wear_pattern % 3))
+			draw_line(chipped_at + Vector2(-2, -1), chipped_at + Vector2(2, 1), palette[2], 1.0)
+
+	func _draw_wear(a: Vector2, b: Vector2, color: Color, offset: float) -> void:
+		var edge := b - a
+		var notch := a + edge * fposmod(offset + wear_pattern * 0.21, 0.55) + edge * 0.18
+		draw_line(a + Vector2(0, 4), b + Vector2(0, 4), color.darkened(0.22), 1.0)
+		draw_line(a + Vector2(0, height - 4), b + Vector2(0, height - 4), color.darkened(0.29), 1.0)
+		draw_polyline(PackedVector2Array([
+			notch.round() + Vector2(0, 3), notch.round() + Vector2(1, 7),
+			notch.round() + Vector2(-1, 10), notch.round() + Vector2(1, 15),
+		]), color.darkened(0.45), 1.0)
+		draw_line(notch.round() + Vector2(-1, 10), notch.round() + Vector2(-4, 11), color.darkened(0.34), 1.0)
 
 	func _iso(world_delta: Vector2, z: float) -> Vector2:
 		return Vector2(world_delta.x - world_delta.y, (world_delta.x + world_delta.y) * squash - z)
@@ -67,13 +76,13 @@ static func build_obstacles(terrain: TerrainEngine, parent: Node2D, project_fn: 
 	for obs in terrain.obstacles:
 		var obs_type := str(obs.get("type", ""))
 		if obs_type == "wall_segment":
-			built.append_array(_build_wall_segments(obs, parent, project_fn))
+			built.append_array(_build_wall_segments(obs, terrain.squash, parent, project_fn))
 		elif obs_type == "bunker_block" or obs_type == "rock_barrier":
 			built.append(_build_block(obs, terrain.squash, parent, project_fn))
 	return built
 
 
-static func _build_wall_segments(obs: Dictionary, parent: Node2D, project_fn: Callable) -> Array[Node2D]:
+static func _build_wall_segments(obs: Dictionary, squash: float, parent: Node2D, project_fn: Callable) -> Array[Node2D]:
 	var nodes: Array[Node2D] = []
 	var id := str(obs.get("id", "Wall"))
 	var center_arr: Array = obs.get("center", [0, 0])
@@ -95,14 +104,17 @@ static func _build_wall_segments(obs: Dictionary, parent: Node2D, project_fn: Ca
 		var seg_pos: Vector2 = project_fn.call(anchor_world)
 		body.position = seg_pos
 
-		var sprite := Sprite2D.new()
-		sprite.texture = WALL_TEXTURE
-		sprite.centered = false
-		sprite.position = -Vector2(27, 34) + (project_fn.call(seg_center) as Vector2) - seg_pos
-		body.add_child(sprite)
-
 		var hw := step_len * 0.5 if axis == "x" else half_thick
 		var hh := half_thick if axis == "x" else step_len * 0.5
+		var visual := IsometricBoxVisual.new()
+		visual.half_size = Vector2(hw, hh)
+		visual.anchor_offset = anchor_world - seg_center
+		visual.height = float(obs.get("height", 18.0))
+		visual.squash = squash
+		visual.palette = THEMES["ruin"]
+		visual.wear_pattern = i + 1
+		body.add_child(visual)
+
 		var poly := CollisionPolygon2D.new()
 		var verts := PackedVector2Array()
 		for corner: Vector2 in [Vector2(-hw, -hh), Vector2(hw, -hh), Vector2(hw, hh), Vector2(-hw, hh)]:
@@ -134,9 +146,12 @@ static func _build_block(obs: Dictionary, squash: float, parent: Node2D, project
 
 	var visual := IsometricBoxVisual.new()
 	visual.half_size = half
+	visual.anchor_offset = anchor_world - center
 	visual.height = height
 	visual.squash = squash
 	visual.palette = THEMES.get(theme, THEMES["concrete"])
+	if theme.begins_with("ruin"):
+		visual.wear_pattern = 2
 	body.add_child(visual)
 
 	var poly := CollisionPolygon2D.new()
