@@ -16,7 +16,8 @@ func _verify() -> void:
 	await scene_changed
 	scene = current_scene as TankRange
 	await physics_frame
-	_check(scene.hull.slices == 8 and scene.turret.slices == 6 and scene.tank.barrel.slices == 5, "Hull, turret, and barrel stacks are loaded")
+	_check(scene.hull.slices == 36 and scene.turret.slices == 26 and scene.tank.barrel.slices == 24,
+		"Independent high-density hull, turret, and barrel stacks are loaded")
 	_check(scene.reload_left == 0.0 and scene.targets.size() == 3, "Tank starts ready with three targets")
 	_check(scene.muzzle_fx.frames.get_frame_count(&"poof") == 45
 		and scene.armor_fx.frames.get_frame_count(&"poof") == 43
@@ -26,11 +27,33 @@ func _verify() -> void:
 
 	var begin := scene.tank.position
 	var hull_yaw := scene.hull.yaw
+	var tracks_before: Vector2 = scene.tank.hull.belt_links
 	_key(KEY_D)
 	await _ticks(24)
 	_key(KEY_D, false)
-	_check(scene.tank.position.x > begin.x + 9, "WASD moves the tank")
-	_check(absf(angle_difference(scene.hull.yaw, hull_yaw)) > 0.6, "Hull steers while driving")
+	var pivot_angle := angle_difference(hull_yaw, scene.hull.yaw)
+	_check(scene.tank.position.is_equal_approx(begin) and pivot_angle > 0.12 and pivot_angle < 0.35,
+		"D gradually pivots the hull without translating")
+	_check(scene.tank.hull.belt_links != tracks_before and not is_equal_approx(scene.tank.hull.belt_links.x, scene.tank.hull.belt_links.y),
+		"Counter-rotating belts advance independently during neutral steering")
+	await _ticks(6)
+	_check(angle_difference(hull_yaw, scene.hull.yaw) > pivot_angle, "The hull eases out of the turn after release")
+	await _ticks(18)
+	hull_yaw = scene.hull.yaw
+	var heading := Vector2.UP.rotated(hull_yaw)
+	var projected := Vector2(heading.x, heading.y * scene.hull.squash).normalized()
+	_key(KEY_W)
+	await _ticks(36)
+	_key(KEY_W, false)
+	var travelled := scene.tank.position - begin
+	_check(travelled.dot(projected) > 8.0 and absf(travelled.cross(projected)) < 0.45,
+		"W advances along the hull heading")
+	_key(KEY_S)
+	await _ticks(6)
+	_check(scene.tank.velocity.dot(projected) > 0.0, "S brakes the moving tank before reversing")
+	await _ticks(36)
+	_key(KEY_S, false)
+	_check(scene.tank.velocity.dot(projected) < -5.0, "Holding S reverses along the hull heading")
 	_key(KEY_F)
 	_key(KEY_F, false)
 	await _ticks(2)
@@ -107,6 +130,8 @@ func _verify() -> void:
 		_check(shell.texture.get_width() > shell.texture.get_height()
 			and not shell.centered and absf(angle_difference(shell.rotation, launch_point.angle_to_point(impact_target))) < 0.01,
 			"The elongated shell points along its path with the nose leading")
+		var shell_size := shell.texture.get_size() * shell.scale
+		_check(shell_size.x <= 5.0 and shell_size.y <= 3.0, "The visible shell fits the narrow cannon muzzle")
 		await _snapshot("shell-flight-01.png")
 		await _ticks(2)
 		_check(is_instance_valid(shell) and shell.position.distance_to(impact_target) < launch_point.distance_to(impact_target),

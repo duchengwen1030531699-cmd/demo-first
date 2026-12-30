@@ -13,7 +13,7 @@ func _verify() -> void:
 	var demo := (load("res://main.tscn") as PackedScene).instantiate() as Demo
 	root.add_child(demo)
 	await physics_frame
-	_check(demo.stack.sheet != null and demo.stack.slices == 11, "ply2d loads the 11-layer manifest")
+	_check(demo.stack.sheet != null and demo.stack.slices == 63, "ply2d loads the 63-layer pickup")
 	_check(demo.walker_sprite.hframes == 8 and demo.walker_sprite.vframes == 8, "NB3 loads the 8×8 walk atlas")
 	_check(demo.effects.frames.get_frame_count(&"poof") == 27 and demo.effects.pivot == Vector2(56, 80),
 		"PixelFX loads 27 frames and its pivot from JSON")
@@ -21,28 +21,57 @@ func _verify() -> void:
 	var original_position := demo.truck.position
 	var original_heading := demo.stack.yaw
 	var original_tail := demo._tail_position() - original_position
+	var parked_wheels := demo.stack.wheel_turns
 	_send_key(KEY_D, true)
-	for tick in 24:
+	for tick in 18:
 		await physics_frame
+	_check(demo.truck.position.is_equal_approx(original_position) and is_equal_approx(demo.stack.yaw, original_heading)
+		and demo.truck.steering_angle > 0.0 and demo.stack.wheel_turns == parked_wheels, "Steering while parked leaves the body and wheel roll still")
+	var parked_angles := demo.stack.front_wheel_angles
+	_check(parked_angles.x > 0.0 and parked_angles.y > parked_angles.x,
+		"Both front wheel stacks steer right while parked, with a sharper angle on the inside")
+	_send_key(KEY_W, true)
+	for tick in 38:
+		await physics_frame
+	_send_key(KEY_W, false)
 	_send_key(KEY_D, false)
-	_check(demo.truck.position.x > original_position.x + 10, "D input moves the truck")
-	_check(absf(angle_difference(original_heading, demo.stack.yaw)) > 0.6, "Truck turns toward input")
+	_check(demo.truck.position.distance_to(original_position) > 10.0, "W drives the pickup forward")
+	_check(angle_difference(original_heading, demo.stack.yaw) > 0.28, "Truck follows a curved right turn while driving")
+	_check(demo.stack.wheel_turns != parked_wheels and not is_equal_approx(demo.stack.wheel_turns.x, demo.stack.wheel_turns.y),
+		"Inside and outside wheels roll by different amounts in a turn")
+	_check(demo.stack.front_wheel_angles.y > demo.stack.front_wheel_angles.x,
+		"Front wheel stacks steer and roll at the same time")
 	_check((demo._tail_position() - demo.truck.position).distance_to(original_tail) > 5,
 		"Exhaust anchor moves with heading")
 
-	# Start directly above the wall and drive into it using the ordinary input path.
-	demo.truck.position = demo.project(Vector2(-15, -22))
-	demo.truck.velocity = Vector2.ZERO
+	_send_key(KEY_R, true)
+	_send_key(KEY_R, false)
+	_send_key(KEY_D, true)
 	_send_key(KEY_S, true)
-	for tick in 23:
+	for tick in 27:
 		await physics_frame
 	_send_key(KEY_S, false)
+	_send_key(KEY_D, false)
+	_check(angle_difference(original_heading, demo.stack.yaw) < -0.15,
+		"Reverse flips the body's turning direction under the same steering input")
+	_check(demo.stack.wheel_turns != parked_wheels, "Reverse rolls the wheels")
+
+	# Start directly above the wall and drive into it using the ordinary input path.
+	demo.truck.restore()
+	demo.truck.position = demo.project(Vector2(-15, -42))
+	demo.truck.set_yaw(demo.truck.yaw_for(Vector2(-1, 0.5)))
+	_send_key(KEY_W, true)
+	for tick in 48:
+		await physics_frame
+	_send_key(KEY_W, false)
 	_check(demo.collision_count > 0, "Wall blocks the truck via a Godot collision")
 
 	_send_key(KEY_R, true)
 	_send_key(KEY_R, false)
 	await physics_frame
-	_check(demo.truck.position == original_position and demo.stop_index == 0, "R resets the demo")
+	_check(demo.truck.position == original_position and demo.stop_index == 0
+		and demo.stack.front_wheel_angles == Vector2.ZERO and demo.stack.wheel_turns == Vector4.ZERO,
+		"R resets the demo and centers the wheels")
 	_send_key(KEY_TAB, true)
 	_send_key(KEY_TAB, false)
 	_check(demo.show_guides, "Tab opens the projection and anchor guides")

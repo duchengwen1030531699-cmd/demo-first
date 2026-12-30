@@ -1,8 +1,35 @@
-# Switchyard · Godot 2.5D 坦克小关卡
+# Switchyard · Godot 2.5D 像素探索与坦克战斗
+
+## 快速开始
+
+用 **Godot 4.8** 导入 `project.godot`，按 **F5** 进入 `tank_battle.tscn` 的废土自由探索模式。主场景使用 **384×216** 逻辑视口和整数倍缩放。沿着焦土路经过枯树、残墙、坡地、冰面和水域时，可以观察抓地力、悬挂、涟漪和倒影的变化。
+
+宽体坦克和废土皮卡使用根据三视图制作的高密度 `ply2d` 水平切片。皮卡有 63 层，坦克车体、炮塔和炮管各自读取切片清单并独立转动。窗口按实际像素绘制 2D 画面，人物和地图仍按原逻辑尺寸定位。[载具三视图](art/vehicle-concepts/) · [切片资源](assets/vehicles/wasteland/)
+
+| 按键 | 操作 |
+|---|---|
+| **WASD / 方向键** | 移动坦克或行人 |
+| **W / S**，或 **↑ / ↓** | 皮卡前进与倒车。行驶中按相反方向先刹车 |
+| **A / D**，或 **← / →** | 皮卡向左或向右转弯 |
+| **1 / 2 / 3** | 切换坦克 / 配送小车 / NB3 行人 |
+| **Q** | 循环切换 |
+| **Shift** | 行人冲刺 |
+| **鼠标 / 左键** | 操控坦克时瞄准和开火 |
+| **F** | 重置探索场景 |
+| **F2** | 进入静态靶场 |
+| **F4** | 进入植被调试室 |
+
+废土里的枯树和焦树使用 Pixor 的 CC0 枯树模型改制为 `ply2d` 切片。植被调试室以 **640×360** 运行，打开后可并排查看两款枯树，调整风力、风向和昼夜光照。按 **F4** 或 **Esc** 返回主场景。[枯树素材](https://pixor.art/library/nature/dead-tree/) · [开发日志](DEVLOG.md)
 
 ## 坦克关卡
 
-在 Godot 4 中导入 `project.godot` 后按 **F5**，默认进入坦克关卡。按 **空格**出击。三辆敌坦克沿不同路线巡逻。双方在开炮当帧判定命中。细长尖头弹丸沿射线短暂飞过，弹尖对齐命中点后消失并触发装甲爆焰。炮口闪过火光后冒烟。命中时爆焰和烟雾从坦克的受击装甲处冒出。敌车在开炮前锁定方向，持续横移可避开锁定的射线。
+在项目目录执行下列命令进入三敌车战斗，按 **空格**出击。
+
+```bash
+godot --path . -- --tank-battle
+```
+
+三辆敌坦克沿不同路线巡逻。双方在开炮当帧判定命中。细长尖头弹丸沿射线短暂飞过，弹尖对齐命中点后消失并触发装甲爆焰。炮口闪过火光后冒烟。命中时爆焰和烟雾从坦克的受击装甲处冒出。敌车在开炮前锁定方向，持续横移可避开锁定的射线。
 
 | 按键 | 操作 |
 |---|---|
@@ -11,7 +38,7 @@
 | **鼠标 / 左键** | 转动炮塔和开火 |
 | **F** | 重置至出击界面 |
 | **F2** | 从关卡进入静态靶场 |
-| **F3** | 从靶场或配送街区返回战斗 |
+| **F3** | 从靶场或配送街区返回主场景，沿用本次启动模式 |
 
 玩家 **5 格血量**。敌方坦克分别有 **2、2、3 格血量**，命中扣 1 格。击毁全部敌车即通关，玩家血量归零即战败。双方都使用独立的 ply2d 车体、炮塔和炮管，击毁后在场上留下残骸并播放 PixelFX 爆炸。HUD 显示玩家血量、装填进度和剩余敌车。
 
@@ -19,17 +46,25 @@
 
 [弹丸飞行逐帧预览](preview/tank-shell-flight.gif) · [炮口烟雾](preview/tank-muzzle-smoke.png) · [装甲命中](preview/battle-hit.png) · [命中烟雾](preview/battle-impact-smoke.png) · [玩家受击](preview/battle-damage.png) · [侧击与正面受击对比](preview/tank-hit-directions.gif) · [实战侧击](preview/tank-hit-rock.gif) · [装填声音试听](preview/tank-reload-audio.wav) · [通关](preview/battle-victory.png) · [战败](preview/battle-defeat.png)
 
-关卡复用靶场的驾驶、炮塔、单发装填和射线判定。敌方巡逻、锁定与开火在 `scripts/enemy_tank.gd`，对局与胜负流程在 `scripts/tank_battle.gd`。在 Godot 4.5.1 已验证躲避、双方受击、击毁、通关、战败和重开，也重新运行了静态靶场与配送街区的检查。战斗反馈脚本 `scripts/combat_feedback.gd` 负责命中特效、引擎混音和音效触发。
+关卡复用靶场的驾驶、炮塔、单发装填和射线判定。敌方巡逻、锁定与开火在 `scripts/enemy_tank.gd`，对局与胜负流程在 `scripts/tank_battle.gd`。`scripts/combat_feedback.gd` 负责命中特效、引擎混音和音效触发。
+
+### 自动验证
+
+Godot 4.8 Steam 无界面检查已通过主场景和植被调试室的启动与退出，以及坦克战斗、方向受击、地形和静态靶场回归。战斗覆盖巡逻、躲避、受击、自动装填、战败、胜利、重开和场景切换。无界面测试验证音效触发，实际输出混音与画面仍需在窗口模式下验收。[验证记录](DEVLOG.md#4-验证状态与复现命令)
 
 ```bash
 godot --headless --path . --editor --quit
+godot --headless --path . --quit-after 60
+godot --headless --path . res://vegetation_studio.tscn --quit-after 60
+godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_battle.gd -- --tank-battle
 godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_contacts.gd
-godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_battle.gd
+godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_terrain.gd
+godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_range.gd
 ```
 
 ## 坦克靶场
 
-从默认关卡按 **F2** 进入静态靶场。坦克由车体、炮塔与炮管三组 ply2d 切片组成。车体随移动转向，炮塔跟随瞄准位置，炮管独立后坐。开炮时检测射线上最先命中的靶面，每次命中扣 1 格血量。
+从主场景按 **F2** 进入静态靶场。坦克由车体、炮塔与炮管三组 ply2d 切片组成。车体随移动转向，炮塔跟随瞄准位置，炮管独立后坐。开炮时检测射线上最先命中的靶面，每次命中扣 1 格血量。
 
 | 按键 | 操作 |
 |---|---|
@@ -37,20 +72,15 @@ godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_battle
 | **鼠标 / 左键** | 瞄准和开火 |
 | **F** | 重置坦克、装填状态和靶子 |
 | **F2** | 在靶场与配送场景间切换 |
-| **F3** | 返回坦克关卡 |
+| **F3** | 返回主场景 |
 
 三个靶子依次需要 **1、2、3 发**。每次开炮后自动装填，按住左键不会连发。HUD 显示装填进度、命中数和已击毁靶数。开火时炮管后坐，命中和击毁各有对应动画。开炮、命中和装填完成采用与关卡相同的音效。
 
 [待命](preview/tank-ready.png) · [炮管后坐](preview/tank-recoil.png) · [实机命中](preview/tank-impact.png) · [装填中](preview/tank-reload.png)
 
-- 坦克与靶子均为本 Demo 的原创像素素材，可用 `tools/draw_range_art.py` 重建。
+- 运行 `python3 tools/build_ply_vehicles.py` 可从项目中的三视图重建坦克和皮卡切片，需要 Pillow、NumPy 和 SciPy。靶子可用 `tools/draw_range_art.py` 重建。
 - 炮口火光和烟雾取自 PixelFX 的火炮效果，保留在炮口处的闪光、火星和烟雾。装甲命中特效将其爆炸效果缩为短距离的火光和烟云，叠加命中火花。用 `node tools/export_tank_effects.mjs <PixelFX checkout>` 可重做精灵表和独立弹丸贴图，已用下方链接中的提交验证。[火炮效果](https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/src/fx/projectiles/cannonball.js) · [命中火花](https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/src/fx/impacts/hit-spark.js) · [爆炸与烟云](https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/src/fx/explosions/small-explosion.js)
-- 在 Godot 4.5.1 通过模拟键鼠输入检查。覆盖炮塔独立瞄准、装填禁射、按住左键防连发、单次伤害、靶子击毁、特效回收、重置和双向场景切换。
-
-```bash
-godot --headless --path . --editor --quit
-godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_range.gd
-```
+- Godot 4.8 的模拟键鼠检查覆盖炮塔独立瞄准、装填禁射、按住左键防连发、单次伤害、靶子击毁、特效回收、重置和双向场景切换。
 
 ## 配送街区
 
@@ -58,19 +88,22 @@ godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_range.
 
 ### 运行
 
-在 Godot 4 编辑器里导入 `project.godot` 后按 **F5** 启动。从默认关卡按 **F2** 进入静态靶场，再按一次 **F2** 进入配送街区。也可以打开 `main.tscn` 后按 **F6** 直接运行街区。本样板在 Godot **4.5.1** 的 macOS Compatibility 渲染器上验证。
+从主场景按 **F2** 进入静态靶场，再按一次 **F2** 进入配送街区。也可以在 Godot 编辑器中打开 `main.tscn`，按 **F6** 直接运行街区。下方街区专项检查的历史记录来自 Godot **4.5.1**（macOS，Compatibility）。
 
 | 按键 | 操作 |
 |---|---|
-| **WASD / 方向键** | 手动驾驶，接管自动驾驶 |
+| **W / S**，或 **↑ / ↓** | 前进与倒车。行驶中按相反方向先刹车 |
+| **A / D**，或 **← / →** | 左转与右转。手动输入会接管自动驾驶 |
 | **空格** | 开关自动驾驶，自动经过三个路标 |
 | **Tab** | 显示路线、车身与人物的落地原点、车尾挂点 |
 | **F** | 开关 PixelFX 烟尘和到站效果 |
 | **R** | 重置车辆、路线与行人 |
 | **F2** | 返回坦克靶场 |
-| **F3** | 返回坦克关卡 |
+| **F3** | 返回主场景 |
 
 先按空格观察完整路线。按 R 重开后，可以手动把车开向墙体检查碰撞。行人沿墙两侧循环行走，等约十秒可以看到两种遮挡状态。
+
+皮卡的前轮使用独立的 ply2d 切片。停车时按 A/D 可以看到前轮偏转，车身保持原位。经过弯道时，内侧前轮的转角更大，四个车轮按各自的行程绕轮轴滚动。坦克的两条履带分别计算行程，倒影同步显示载具动画。
 
 ### 街区工程结构
 
@@ -78,15 +111,16 @@ godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_range.
 |---|---|
 | `main.tscn` | 地面、标记、Y 排序场景和 HUD |
 | `scripts/street.gd` | 组装小车、行人和墙，处理路线、驾驶与排序 |
-| `addons/ply2d/SpriteStack2D.gd` | 上游 Godot 适配器，直接读取本地清单和 11 层 PNG 切片 |
+| `addons/ply2d/SpriteStack2D.gd` | 上游 Godot 适配器，读取 `ply2d-stack/1` 清单和 PNG 水平切片 |
 | `assets/nb3/walk.png` | NB3 八方向行走精灵表，32×32 像素一格，脚底锚点为 (16,27) |
 | `scripts/effect_atlas.gd` | 将 PixelFX 导出的 PNG 和 JSON 构造成 Godot 动画，读取帧区域、时长和锚点 |
-| `tools/draw_art.py` | 重制本 Demo 的原创地面、墙和车辆切片，需 Python 与 Pillow |
+| `tools/draw_art.py` | 重制原创配送街区地面、墙和早期汽车切片，需 Python 与 Pillow |
+| `tools/build_ply_vehicles.py` | 从已确认的三视图重建当前皮卡、宽体坦克和损伤切片 |
 | `tools/verify_demo.gd` | 用模拟键盘输入验证可玩流程，也支持在有显示器时抓取引擎截图 |
 
 ### 街区验证结果
 
-- Godot 编辑器完成导入，主场景可运行。
+- Godot 编辑器完成导入，`main.tscn` 可运行。
 - 自动检查通过方向键映射中的 **D** 键转向、墙体碰撞、车尾挂点、重置、三站自动驾驶、行人绕墙和特效播放与回收。
 - 经查看 Godot 实际渲染帧，行人在[墙后](preview/behind.png)被墙体遮挡，在[墙前](preview/ahead.png)完整显示。墙被拆成四段，分别按各段的落地位置参与排序。
 - 碰撞体以矩形近似车辆底盘，行人只展示动画与排序。该样板验证单车和少量精灵的组合，批量绘制与复杂遮挡留待扩展场景验证。

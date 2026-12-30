@@ -14,6 +14,10 @@ func _initialize() -> void:
 
 
 func _verify() -> void:
+	if not OS.get_cmdline_user_args().has("--tank-battle"):
+		printerr("Pass -- --tank-battle to run the battle regression.")
+		quit(1)
+		return
 	change_scene_to_file("res://tank_battle.tscn")
 	await scene_changed
 	scene = current_scene as Battle
@@ -25,21 +29,28 @@ func _verify() -> void:
 	await physics_frame
 	_check(scene.phase == Battle.Phase.READY and scene.enemies.size() == 3,
 		"Battle opens with three enemies and waits for deployment")
+	if not failures.is_empty():
+		quit(1)
+		return
 	_check(scene.player_health == 5 and scene.enemies[2].health == 3, "Both teams have health")
 	var entry := scene.enemies[0].position
 	await _ticks(40)
 	_check(scene.enemy_shots == 0 and scene.enemies[0].position == entry, "Enemies stay idle before deployment")
 	_press(KEY_SPACE)
-	await _ticks(108)
+	await _ticks(98)
 	_check(scene.phase == Battle.Phase.ACTIVE and scene.enemies[0].position.distance_to(entry) > 12,
 		"Space deploys and enemies patrol")
 	_check(scene.enemies[0].windup_left > 0.0 and scene.enemy_shots == 0,
 		"Enemy finishes aiming before firing")
 	var heading := scene.enemies[0].gun_heading
-	var dodge_key := KEY_D if absf(heading.y) > 0.64 else KEY_S
-	_key(dodge_key, true)
+	var escape := heading.orthogonal()
+	var open_lane := Vector2.RIGHT if absf(heading.y) > 0.64 else Vector2.DOWN
+	if escape.dot(open_lane) < 0.0:
+		escape = -escape
+	scene.tank.set_hull_yaw(scene.tank.yaw_for(escape))
+	_key(KEY_W, true)
 	await _ticks(62)
-	_key(dodge_key, false)
+	_key(KEY_W, false)
 	_check(scene.enemy_shots == 1 and scene.player_health == 5 and cues.count(&"cannon") == 1,
 		"Driving across a locked aim makes the instant shot miss")
 	_check(scene.feedback.engine_power > 0.8,

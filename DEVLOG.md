@@ -29,17 +29,18 @@
 
 - **引擎**：Godot 4.8-stable Steam（`GL Compatibility`，`godot-ai` MCP 已实机连通）
 - **渲染规范**：最近邻纹理过滤（`default_texture_filter=0`），`integer` 整数倍缩放，**`16:9` 宽屏比例**：
-  - 主探索场景 `tank_battle.tscn`：逻辑视口 **`384×216`**（窗口 3× 缩放 `1152×648`），默认 `EXPLORATION_MODE = true`（无敌方干扰，四角半透明悬浮 HUD，支持 `1` 坦克 / `2` 配送小车 / `3` NB3 行人 + `Shift` 冲刺奔跑、`Q` 循环切换）
+  - 主探索场景 `tank_battle.tscn`：逻辑视口 **`384×216`**（窗口 3× 缩放 `1152×648`），默认自由探索（四角半透明 HUD，支持 `1` 坦克 / `2` 配送小车 / `3` NB3 行人、`Shift` 冲刺、`Q` 循环切换）
   - 独立植被调试室 `vegetation_studio.tscn`（`F4` 切换）：运行时动态提升至 **`640×360`**（退出自动恢复 `384×216`），支持风力滑条/预设/风向、24h 昼夜光照/自动循环/萤火虫、手动摇树落叶、林地/四季/灌木/草花同屏对比
 - **核心引擎与资产库**：
   - 2.5D 载具渲染：`ply2d` 切片堆叠 + `TankStack` 俯仰/侧倾/高程/实时倒影
-  - 地形生成引擎 v2：`assets/maps/battle_yard.terrain.json` → `tools/terrain_baker.py`（暖绿林间草地 + 4 条蜿蜒泥土小路 + 苔藓缓坡）+ `terrain_engine/terrain_field.gd` + `terrain_catalog.gd`
-  - 高精度动态植被库：**`PixelPlayTree`**（`terrain_engine/pixel_play_tree.gd`），含 **7 款树种 + 5 款灌木 + 4 款防闪烁 2:1 草花**（共 16 套 `*.pptree.json` 资产，位于 `assets/vegetation/pixel_play/`），由 `tools/recolor_pixel_play_tree.py`（1:1 调色板换色工厂）与 `tools/build_grass_flower_suite.py`（`64×44` 防闪烁草花工厂）离线生成
+  - 地形生成引擎 v2：`assets/maps/battle_yard.terrain.json` → `tools/terrain_baker.py`（灰烬地、车辙、残墙与坡地）+ `terrain_engine/terrain_field.gd` + `terrain_catalog.gd`
+  - 2.5D 植被库使用 `PlyTree` 渲染水平体素切片，与载具共用 `squash = 0.5` 的等距投影。废土枯树和焦树位于 `assets/vegetation/wasteland/`，干草和灰蕨位于 `assets/vegetation/ply2d/`。植被调试室也提供历史版 `PixelPlayTree` 素材。
   - 备用/实验模块：`terrain_engine/spline_wind.gd`（双周期 Hermite 样条风场）、`terrain_engine/rigged_tree.gd`（骨骼弹簧树 `oak_01`）、`shaders/canopy_rustle.gdshader`
 - **场景入口**：
   - `tank_battle.tscn`（默认主探索场景，按 `F4` 进植被调试室，按 `F2` 进靶场）
-  - `vegetation_studio.tscn`（`640×360` 植被调试室，按 `F4` 返回主探索场景）
-  - `tank_range.tscn`（静态靶场，按 `F2` 进 `main.tscn` 配送街区）
+  - `godot --path . -- --tank-battle`（启动同一场景的三敌车战斗模式，按空格出击）
+  - `vegetation_studio.tscn`（`640×360` 植被调试室，按 `F4` 或 `Esc` 返回主场景）
+  - `tank_range.tscn`（静态靶场，按 `F2` 进 `main.tscn` 配送街区，按 `F3` 返回主场景）
 
 ---
 
@@ -82,6 +83,81 @@ assets/maps/<map_name>.terrain.json   ← 单一事实源（尺寸、可玩边�
 ---
 
 ## 3. 迭代日志
+
+### 迭代 27 · 履带遮挡与前轮转向
+
+- 为坦克增加连续的上护板和侧裙板。履带、负重轮和装甲使用独立的体素区域，履带动画只作用于外露板节，装甲表面使用固定的金属纹理。
+- 坦克负重轮与皮卡轮胎用车辆坐标中的同一半径生成圆形截面。轮毂、螺栓环和动画坐标共用轴心，外缘保持固定。皮卡前轮使用独立的水平切片，在同一高度层先绘制前轮再绘制车体以保留遮挡。内侧前轮转角更大，转角和滚动进度也同步给水面倒影。[载具生成器](tools/build_ply_vehicles.py) · [ply2d 绘制脚本](scripts/tank_stack.gd)
+- 在 Godot 4.8 中检查了原地打方向、带转向的滚动、重置回正和车辆倒影。五套项目回归测试通过。
+
+### 迭代 26 · 履带、车轮与皮卡转向
+
+- 重建载具切片时同步烘焙轮毂贴图和运行部件遮罩。运行时在原有 ply2d 切片表面旋转轮毂像素、沿履带闭环移动板节。玩家与敌方坦克分别更新左右履带，皮卡按四个车轮各自的行程更新。倒影复用各自的动画进度。[资源生成器](tools/build_ply_vehicles.py) · [运行部件着色器](shaders/ply_running_gear.gdshaderinc)
+- 皮卡用自行车运动模型计算转弯。W/S 控制油门、刹车与倒车，A/D 控制转向。车身转向随实际行进距离变化，高速时最大转角减小，低抓地力地面保留侧滑。探索和配送街区复用同一套逻辑，配送自动路线使用同样的油门和方向输入。[皮卡控制](scripts/truck_actor.gd)
+- 验证了原地打方向、前进转弯、倒车转弯、车辆碰撞、内外轮滚动量、坦克履带动画和配送自动路线。用 Godot 4.8 的窗口模式检查了实际画面。
+
+### 迭代 25 · 宽体坦克与废土皮卡
+
+- 从确认的宽体坦克和皮卡三视图重建体素车体，按表面朝向采样对应视图的颜色。保留了坦克的宽履带、低矮炮塔和车尾格栅，以及皮卡的橙色翼子板、开放货斗和竖置备胎。[三视图](art/vehicle-concepts/) · [切片生成器](tools/build_ply_vehicles.py)
+- 继续用 `ply2d-stack/1` 清单加载底层在前的水平切片。皮卡有 63 层，坦克车体、炮塔和炮管分别有 36、26、24 层。玩家车和敌车使用同一车体轮廓，敌车采用单独配色，两车都配有两档受损切片。[载具切片](assets/vehicles/wasteland/)
+- 每个载具体素占 0.4 个逻辑像素。将 2D 拉伸方式设为 `canvas_items`，在窗口分辨率绘制细节，沿用原来的 384×216 地图坐标和人物大小。碰撞轮廓、悬挂接地点、炮口和倒影按载具的实际尺寸计算。[Godot 多分辨率说明](https://docs.godotengine.org/en/stable/tutorials/rendering/multiple_resolutions.html)
+- Godot 4.8 在窗口模式下检查了两车朝前和朝后的轮廓、出生点同屏比例及场景交互。坦克战斗、方向受击、地形、靶场和配送街区五套回归通过。
+
+### 迭代 24 · 废土场景与载具比例
+
+- 主场景将阔叶林改成灰烬地。道路加宽并加上车辙，植被改为枯树、焦树、干草和灰蕨，掩体改成与人物身高相近的风化混凝土墙。枯树和焦树取自同一个 CC0 模型，焦树缩短顶部和外侧枝条并重新配色。[Pixor Dead Tree 素材](https://pixor.art/library/nature/dead-tree/) · [切片生成器](tools/build_wasteland_trees.py)
+- 用原尺寸的 NB3 人物校准车辆。相对于上一版，坦克宽度、长度、高度分别为 1.35、1.92、1.90 倍，配送车分别为 1.35、2.00、2.25 倍。碰撞轮廓跟随转向，悬挂采样、炮口和倒影使用同一套比例。
+- 重建地面可运行 `python3 tools/terrain_baker.py assets/maps/battle_yard.terrain.json assets/range.png`。重建枯树可从素材页下载原始 GLB，然后运行 `blender -b --python tools/build_wasteland_trees.py -- <dead-tree.glb>`。原始 GLB 的 SHA-256 为 `570edccf94ae79d39677be298906c9a4d4f5b8c1f84a9effe1e20e99c1e377de`。
+- Godot 4.8 实机查看了出生点的载具比例、西区的枯树分布和 F4 调试室。坦克战斗、方向受击、地形、靶场和配送场景五套回归检查通过。
+
+### 迭代 23 · 按参考图重做 ply2d 橡树
+
+- 重做 `ply_oak_01`，使用 `75×72×54` 体素切片。粗树干带纵向沟纹，六条盘根向外延伸，前后叶团交叠形成树冠。左上受光叶团使用金橄榄色，右下与内层保留冷绿阴影。[生成脚本](tools/build_ply_vegetation.py) · [切片清单](assets/vegetation/ply2d/ply_oak_01.stack.json)
+- 林地里的 `green_tree_01` 与 `tree_oak_01` 共用这套模型。调试室的四树并排视图和橡树单株视图均使用新版，构图给盘根留出了空间。
+- Godot 4.8 实机查看了并排和单株视图，空格触发摇树，`F4` 往返林地正常。地形回归 `0 failure(s)`。可用 `python3 tools/build_ply_vegetation.py --oak-only` 只重建这套橡树。
+
+### 迭代 22：修复主场景退出泄漏并恢复战斗回归入口
+
+- **水域节点生命周期**。`WaterZone` 曾在初始化时创建未挂到场景树的占位 `Node2D`，构建第一个水池时又把引用换成实际的涟漪容器，导致退出时报告 `CanvasItem` RID 和 `ObjectDB` 实例泄漏。现在 `ripples` 直接引用水池下的容器，地图没有水域时水效回调提前返回。[水域脚本](scripts/water_zone.gd) · [水效回调](scripts/tank_range.gd)
+- **战斗启动模式**。`tank_battle.tscn` 继续默认进入林地探索。传入 `-- --tank-battle` 可在同一场景启用三敌车对局，`F2` 进靶场、`F3` 返回后沿用本次启动模式。回归脚本使用同一个参数，无需手动改脚本常量。[战斗脚本](scripts/tank_battle.gd) · [回归脚本](tools/verify_tank_battle.gd)
+- **Godot 4.8 Steam 验证**。用相同命令复测主场景退出，原泄漏警告消失。植被调试室启动与退出正常。坦克战斗、方向受击、地形和静态靶场四套无界面回归均为 `0 failure(s)`。[复现命令](#4-验证状态与复现命令)
+
+### 迭代 21（本次已完成并经 Godot 4.8 MCP 实机验证）：方案 B 分叉树枝与独立叶团重构（参考图风格）+ 方案 A 资产完整保留
+- **保留方案 A 供其他项目复用**：`assets/vegetation/pixel_play/`（16 套 `*.pptree.json`）、`terrain_engine/pixel_play_tree.gd`、`tools/recolor_pixel_play_tree.py` 与本地 Git 标签 `option-a-checkpoint`（`441c32b`）均完整保留且零改动，可随时直接拷贝至其他 Godot 4 项目或通过 `USE_PLY_25D_TREES := false` 切换回用。
+- **方案 B 阔叶树轮廓与枝干重构（[`tools/build_ply_vegetation.py`](tools/build_ply_vegetation.py)）**：
+  - 新增 `build_branching_tree()` 与 `_draw_bezier_branch()`，告别原本“圆圆一团”的棒棒糖剪影；
+  - 改为 **粗壮外展盘根 + 二次贝塞尔弯曲分叉可见树枝 + 6~9 团相互分离的蓬松叶团**（叶团置于枝端上方留出呼吸空间，使深色树枝清晰可读）；
+  - 为每团叶簇计算独立的 **局部球面法线 + 全局左上受光偏移 + 团间缝隙 AO + 底部压暗 + 4×4 Bayer 像素抖动与微锯齿边缘**，并剔除 `<2` 邻域孤点；
+  - **5 种阔叶树采用截然不同的分枝架构**（不再只是换色）：
+    - `ply_oak_01`（`62×62×42`）：宽阔伞形古橡，6 根粗壮盘根 + 5 根外展弯枝 + 3 根高位分叉 + 9 团金橄榄→深蓝绿底影叶簇；
+    - `ply_birch_01`（`52×52×48`）：修长微曲白皮带黑横纹主干 + 高位 Y 形分叉 + 6 团错落疏朗浅绿叶团；
+    - `ply_maple_01`（`60×60×42`）：微倾分层横展秋枫，三层错落火焰色扁平叶垫；
+    - `ply_sakura_01`（`62×62×40`）：低垂广展深色枝干 + 蓬松樱粉花云；
+    - `ply_emerald_01`（`56×56×46`）：高挑双层非对称林荫榆树剪影；
+    - 保留 `ply_frost_01`（雪松）与 5 款灌木不变。
+- **缩放微调**：[`scripts/vegetation_studio.gd`](scripts/vegetation_studio.gd) 将 `ply2d_suite` 缩放调整为 `1.75`（`ply2d_oak` `2.3`）；[`terrain_engine/vegetation_system.gd`](terrain_engine/vegetation_system.gd) 微调阔叶树缩放至 `0.96..1.05` 以适配更舒展的树冠宽度。
+- **实机验证（Godot 4.8 Steam + `godot-ai` MCP）**：`vegetation_studio.tscn`（`640×360`）与 `tank_battle.tscn`（`384×216`）均 `project_run` 零报错运行（`current_run_errors: []`）并完成截图验收。
+
+### 迭代 20（本次已完成并经 Godot 4.8 MCP 实机验证）：方案 A 回滚点归档 + 方案 B 真 2.5D `ply2d` 体素切片植被系统
+- **方案 A 安全回滚点（本地 Git）**：
+  - 提交 commit `441c32b`（`checkpoint: option-a 2.5d pixel-play vegetation, woodland map, and studio`）并打上标签 **`option-a-checkpoint`**。
+  - 若需随时切回方案 A，有两种方式：
+    1. **代码级热切换**：在 [`terrain_engine/vegetation_system.gd`](terrain_engine/vegetation_system.gd) 将 `const USE_PLY_25D_TREES := false`；
+    2. **独立查看 Git 检查点**：`git worktree add --detach ../ply2d-option-a option-a-checkpoint`。
+- **方案 B 离线 3D 体素切片工厂（[`tools/build_ply_vegetation.py`](tools/build_ply_vegetation.py)）**：
+  - 复用项目原生 `ply2d-stack/1` 水平切片条格式（`*.stack.json` + `*_slices.png`，`z=0` 地面层在前），在 `assets/vegetation/ply2d/` 生成 **11 套 2.5D 植被资产**：
+    - **6 款树木**：`ply_oak_01`、`ply_emerald_01`、`ply_maple_01`、`ply_sakura_01`（均 `50×50×38`）、`ply_birch_01`（`44×44×42`，白桦横纹树皮）、`ply_frost_01`（`38×38×42`，多层垂枝积雪云杉）；
+    - **5 款灌木**：`ply_bush_01`、`ply_bush_emerald_01`、`ply_bush_blossom_01`、`ply_bush_autumn_01`、`ply_bush_frost_01`（均 `26×26×14`）。
+  - 实机调试时发现初代宽画布贴边裁剪与零星飞像素，随即扩大体素画布留白、强化 AO 与上下受光对比、加入 3D 6-邻域孤点剔除，最终树冠圆润紧实、盘根与雪松积雪层次锐利。
+- **方案 B 运行时 2.5D 切片节点（[`terrain_engine/ply_tree.gd`](terrain_engine/ply_tree.gd)，`class_name PlyTree`）**：
+  - 与 `PixelPlayTree` 接口完全对齐（`setup` / `step_wind` / `update_occlusion` / `apply_parallax` / `shake`），支持无痛热切换；
+  - 采用与坦克/卡车一致的 `squash = 0.5` 等距堆叠投影、随机 `yaw` 360° 多样性、东南方向软椭圆接触阴影（`z_index = -1`，绝不遮挡车辆）、悬臂梁逐片风弯 `(3p²-p³)/2` + 上层叶冠微颤（`0.6px` 滞回整像素吸附零闪烁）、树后角色/载具自动半透明遮挡淡出及阵风/擦碰落叶。
+- **主场景与调试室接入**：
+  - [`terrain_engine/vegetation_system.gd`](terrain_engine/vegetation_system.gd)：新增 `USE_PLY_25D_TREES := true` 与 `PLY_SPECS` 映射全部 7 种树与 5 种灌木；草地与野花继续沿用防闪烁 `PixelPlayTree`。
+  - [`scripts/vegetation_studio.gd`](scripts/vegetation_studio.gd)：列表顶部新增 **`PLY2D 2.5D SUITE (4X)`**（橡/白桦/枫/雪松）与 **`PLY2D 2.5D OAK (1X)`**，可直接用风力/昼夜/摇树工具检验 2.5D 切片光影。
+- **实机验证（Godot 4.8 Steam + `godot-ai` MCP）**：
+  - `filesystem_manage(op="scan")` 注册全局类 `PlyTree`（`global_classes_registered_delta: 1`）；
+  - `vegetation_studio.tscn`（`640×360`）与 `tank_battle.tscn`（`384×216`）均 `project_run` 零报错运行（`current_run_errors: []`）并经截图目视确认。
 
 ### 迭代 8（本次）：三主体同场自由切换（坦克 / 配送小车 / NB3 行人）与差异化地形物理
 - **新增可复用多地形交互主体**（直接复用第一版街区资产）：
@@ -349,7 +425,30 @@ assets/maps/<map_name>.terrain.json   ← 单一事实源（尺寸、可玩边�
 
 ## 4. 验证状态与复现命令
 
-### 已在本环境完成的检查
+### 当前回归结果
+
+本轮使用 macOS 上的 Godot `4.8.stable.steam.6b1d9928d`，在项目目录无界面运行。
+
+| 检查 | 结果与覆盖范围 |
+|---|---|
+| 主场景启动与退出 | 自由探索运行 60 帧后正常退出，原 `CanvasItem` 和 `ObjectDB` 泄漏警告消失 |
+| 植被调试室启动与退出 | 运行 60 帧后正常退出，未输出错误或警告 |
+| `verify_tank_battle.gd` | 0 项失败。覆盖三敌车巡逻与反击、躲避、双方受击、侧击落地、自动装填、胜负、重开和靶场往返 |
+| `verify_tank_contacts.gd` | 0 项失败。覆盖不同车身朝向下的侧击触地、正尾受击及重置取消触地 |
+| `verify_tank_terrain.gd` | 0 项失败。覆盖涟漪、倒影、水花、地形响应、掩体判定和重置 |
+| `verify_tank_range.gd` | 0 项失败。覆盖炮管后座、防连发、弹丸与命中特效、清靶和配送街区往返 |
+
+```bash
+godot --headless --path . --quit-after 60
+godot --headless --path . res://vegetation_studio.tscn --quit-after 60
+godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_battle.gd -- --tank-battle
+godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_contacts.gd
+godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_terrain.gd
+godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_range.gd
+```
+
+### 历史静态检查
+
 1. 全部新增/修改 GDScript、Shader、JSON 路径静态引用检查：**0 缺失**。
 2. 5 套新 PixelFX 精灵表（`water-ripple`、`water-splash`、`grass-rustle`、`snow-spray`、`ice-skid`）已目视检查锐利度与透明背景，JSON 均满足 `loop: false` 且匹配 `EffectAtlas.load_frames()`。
 3. 扩大版 `assets/range.png`（`704×440`）已通过 `tools/terrain_baker.py` 烘焙并目视核对。
@@ -357,18 +456,9 @@ assets/maps/<map_name>.terrain.json   ← 单一事实源（尺寸、可玩边�
    - `START (-17, 42)` 与 3 辆敌车出生点均为 `flat (+0.00)`
    - `GRASS` `-0.25`、`SNOW` `-0.95`、`ICE` `+0.00`、`SLOPE_TOP` `+9.50`、`RIDGE_TOP` `+7.50`、`ROUGH` `-1.67`、`CRATER` `-8.00`、`WATER` `-2.00`
 
-### 待在安装 Godot 4 的环境中执行的实机验证
-> 当前开发机未检测到 `godot` 可执行文件，以下 Godot 命令**尚未实机运行**，请具备 Godot 4 环境的智能体或开发者优先跑通：
+### 待在窗口模式验收
 
-```bash
-godot --headless --path . --editor --quit
-godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_terrain.gd
-godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_contacts.gd
-godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_battle.gd
-godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_range.gd
-```
-
-**重点实机核对项**：
+- 本轮检查了音效触发与引擎混音状态，实际音频输出、音量峰值与画面仍待窗口模式复测。
 - 扩大地图下死区跟随镜头在边界处是否平顺无黑边；
 - `IceZone` 与 `WaterZone` 在 `GL Compatibility` 下的着色器反光、岸线裁切与坦克实时倒影切片层序；
 - `tank_stack.gd` 在爬上西北丘陵（`+9.5` 高程）时炮塔/炮管及 `visual_muzzle()` 视觉对齐是否自然；
@@ -378,11 +468,10 @@ godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_range.
 
 ## 5. 后续开发路线图（供下一个智能体接续）
 
-> **交接提示**：当前工作区**主探索场景 `tank_battle.tscn`** 与 **植被调试室 `vegetation_studio.tscn`** 均已在 Godot 4.8 Steam + `godot-ai` MCP 实机验证零报错运行。新变更尚未 `git push`（请勿未经用户允许自动推送）。
+> 当前工作区默认使用方案 B 植被和自由探索模式。方案 A 检查点为本地标签 `option-a-checkpoint`（`441c32b`）。方案 B 与本轮修复仍在工作区。最新验证结果见第 4 节。
 
 - **P0（环境美术统一收尾）**：
   - 将目前主探索场景里剩余的**工业灰砖墙/混凝土掩体**（`terrain_engine/obstacle_builder.gd` 的 `wall_segment` / `bunker_block`）替换为契合森系风格的**苔藓石墙 / 木栅栏 / 原木路障**，雪地掩体改为冰岩/积雪石堆。
-  - 若用户对方案 A 后的 2.5D 感仍不满意，可进一步探索方案 B（用 `ply2d` 制作低分辨率体素切片树木，或对 `PixelPlayTree` 顶部树冠做轻微等距压扁/透视剪切对比）。
 - **P1（主探索场景昼夜系统与环境氛围）**：
   - 将 `vegetation_studio.gd` 已验证的 24h `CanvasModulate` 昼夜曲线与夜晚萤火虫抽取为独立模块（如 `terrain_engine/day_night_cycle.gd`），接入 `tank_battle.tscn` 并增加快捷键切换晨/午/黄昏/夜（夜晚可给坦克/小车加柔和车灯 `PointLight2D`）。
 - **P1（冰面/雪地视觉与边界精修）**：
@@ -391,6 +480,6 @@ godot --headless --fixed-fps 60 --path . --script res://tools/verify_tank_range.
   - 为涉水、雪地碾压、冰面滑行、草地穿行、树丛摇晃接入 CC0 音效至 `scripts/combat_feedback.gd`；
   - 沉淀可复用 `track_marks` 持久贴花层（雪地压痕、泥地车辙、湿润水渍）。
 - **P2（批量新树种 & 场景解耦）**：
-  - 需要新树种/灌木时，直接扩展 `tools/recolor_pixel_play_tree.py` 的色板预设并运行 `--trees` / `--from-local` 即可一键生成；
-  - 后续可恢复 `EXPLORATION_MODE = false` 并补跑 headless 回归测试。
-- **P3（预览图与 README 更新）**：抓取新版森系大地图与 `640×360` 调试室截图更新至 `preview/` 与 `README.md`。
+  - 方案 B 的新增树种和灌木由 `tools/build_ply_vegetation.py` 生成，方案 A 的配色变体由 `tools/recolor_pixel_play_tree.py` 生成。
+  - 场景拆分后用 `-- --tank-battle` 复跑战斗回归，检查主场景和靶场往返。
+- **P3（更新预览图）**：抓取新版森系大地图与 `640×360` 调试室截图，更新 `preview/` 和 README 的预览链接。
