@@ -134,6 +134,10 @@ func _spawn_plant(kind: String, spec: Dictionary, screen_pos: Vector2, elevation
 	var plant := PlyTreeScript.new()
 	plant.name = "Ply_%s_%d" % [kind, nodes.size()]
 	plant.setup(str(spec["path"]), screen_pos, elevation, plant_scale, rng.randi(), is_tree)
+	if not is_tree:
+		# Walk-through ground cover / low shrubs stay above terrain (-10) and water (-5),
+		# yet strictly below actors, vehicles, and walls pushed behind vehicles (-1).
+		plant.z_index = -2
 	parent.add_child(plant)
 	nodes.append(plant)
 

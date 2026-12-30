@@ -28,10 +28,10 @@ void fragment() {
 	vec2 rel = (px - ice_center) / max(ice_radii, vec2(1.0));
 	float radial = clamp(length(rel), 0.0, 1.0);
 
-	// Pixel-snapped angular crystal facets.
+	// Pixel-snapped angular crystal facets (calm contrast for clean readability).
 	vec2 cell = floor(px / facet_size);
 	float facet = hash21(cell);
-	vec4 col = mix(ice_deep, ice_light, facet * 0.65 + 0.25);
+	vec4 col = mix(ice_deep, ice_light, facet * 0.48 + 0.32);
 
 	// Diagonal sliding reflection sheen across the frozen surface.
 	float sweep = mod(TIME * shine_speed, 3.6) - 1.2;
@@ -46,10 +46,10 @@ void fragment() {
 		col = mix(col, frost_rim, 0.55 * speck + 0.25);
 	}
 
-	// Subtle glinting ice sparkles.
-	float spark = hash21(floor(px * 0.5) + floor(TIME * 2.0) * 0.19);
-	if (spark > 0.993 && radial < 0.88) {
-		col = vec4(1.0, 1.0, 1.0, 0.92);
+	// Subtle 1px glinting ice crystals (softly blended instead of harsh 2x2 white dots).
+	float spark = hash21(px + floor(TIME * 2.0) * 0.19);
+	if (spark > 0.995 && radial < 0.88) {
+		col = mix(col, vec4(0.90, 0.97, 1.0, clamp(col.a + 0.16, 0.0, 0.85)), 0.55);
 	}
 
 	COLOR = col;

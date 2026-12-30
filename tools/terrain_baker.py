@@ -164,22 +164,51 @@ def _draw_grass(draw, origin, squash, zone, rng):
         draw.line([(p[0], p[1]), (p[0] + 1, p[1] - 2)], fill="#8d7a5d")
 
 
+def _organic_rect(origin, squash, x, y, w, h, seed, margin=0.0, steps_per_edge=10):
+    """Build a deterministically perturbed rounded perimeter around a rectangle."""
+    cx = x + w * 0.5
+    cy = y + h * 0.5
+    hw = max(2.0, w * 0.5 + margin)
+    hh = max(2.0, h * 0.5 + margin)
+    total = steps_per_edge * 4
+    pts = []
+    for i in range(total):
+        ang = (i / float(total)) * math.tau
+        ca = math.cos(ang)
+        sa = math.sin(ang)
+        # Superellipse (p=3.4) softens harsh rectangular corners while filling the zone.
+        sx = math.copysign(abs(ca) ** 0.58, ca)
+        sy = math.copysign(abs(sa) ** 0.58, sa)
+        wobble = (
+            1.0
+            + 0.055 * math.sin(ang * 3.0 + seed * 1.1)
+            + 0.038 * math.cos(ang * 5.0 - seed * 0.7)
+            + 0.022 * math.sin(ang * 8.0 + seed * 2.3)
+        )
+        px = cx + sx * hw * wobble
+        py = cy + sy * hh * wobble
+        pts.append(_project(origin, squash, px, py))
+    return pts
+
+
 def _draw_snow(draw, origin, squash, zone, rng):
     x, y, w, h = zone["rect"]
     margin = zone.get("margin", 4.0)
-    # Dirty snow margins.
-    draw.polygon(_quad(origin, squash, x - margin * 0.7, y - margin * 0.7, w + margin * 1.4, h + margin * 1.4),
-                 fill="#737b76")
-    draw.polygon(_quad(origin, squash, x, y, w, h), fill="#b0b9b9", outline="#929d9f")
+    seed = (x * 0.13 + y * 0.09)
+    # Layered organic fringes soften the snowfield transition into wasteland soil.
+    draw.polygon(_organic_rect(origin, squash, x, y, w, h, seed, margin=margin * 0.9), fill="#6d746f")
+    draw.polygon(_organic_rect(origin, squash, x, y, w, h, seed + 1.7, margin=margin * 0.25), fill="#909b9b")
+    draw.polygon(_organic_rect(origin, squash, x, y, w, h, seed + 3.1, margin=-margin * 0.35), fill="#b2bbbb")
+    # Wind-carved drifted snow ridges inside the field.
     for i in range(6):
-        dy = y + 7 + i * (h - 14) / 5.0
-        sx = x + rng.uniform(4, 16)
-        ex = x + w - rng.uniform(4, 16)
-        draw.line([_project(origin, squash, sx, dy), _project(origin, squash, ex, dy + 2)], fill="#838f93")
-        draw.line([_project(origin, squash, sx, dy - 1), _project(origin, squash, ex, dy + 1)], fill="#c4cccb")
+        dy = y + 12 + i * (h - 24) / 5.0
+        sx = x + rng.uniform(10, 26)
+        ex = x + w - rng.uniform(10, 26)
+        draw.line([_project(origin, squash, sx, dy), _project(origin, squash, ex, dy + 2)], fill="#889396")
+        draw.line([_project(origin, squash, sx, dy - 1), _project(origin, squash, ex, dy + 1)], fill="#c8cfce")
     for _ in range(min(900, int(w * h * 0.09))):
-        px = rng.uniform(x + 2, x + w - 2)
-        py = rng.uniform(y + 2, y + h - 2)
+        px = rng.uniform(x + 8, x + w - 8)
+        py = rng.uniform(y + 8, y + h - 8)
         draw.point(_project(origin, squash, px, py), fill=rng.choice(("#d0d6d3", "#9fa9aa", "#bfc7c7", "#dbe0dc")))
 
 

@@ -5,6 +5,8 @@ uniform sampler2D running_mask : filter_nearest, repeat_disable;
 uniform sampler2D hub_texture : source_color, filter_nearest, repeat_disable;
 uniform vec4 wheel_turns = vec4(0.0);
 uniform vec2 belt_links = vec2(0.0);
+uniform float headlight_glow = 0.0;
+uniform vec3 ambient_tint = vec3(1.0);
 
 vec3 animate_running_gear(vec3 base, vec2 uv) {
 	if (!running_gear) {
@@ -15,6 +17,13 @@ vec3 animate_running_gear(vec3 base, vec2 uv) {
 		return base;
 	}
 	int part = int(round(mask.b * 255.0));
+	if (part == 7) {
+		if (headlight_glow <= 0.01) {
+			return base;
+		}
+		vec3 lamp_target = vec3(1.0, 0.96, 0.80) / max(ambient_tint, vec3(0.18));
+		return mix(base, lamp_target, clamp(headlight_glow, 0.0, 1.0));
+	}
 	if (part >= 5) {
 		float arc = dot(round(mask.rg * 255.0), vec2(256.0, 1.0)) / 65535.0;
 		float link = fract(arc * 44.0 + belt_links[part - 5]);
