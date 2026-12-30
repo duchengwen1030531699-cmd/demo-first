@@ -5,7 +5,11 @@ const EffectAtlas = preload("res://scripts/effect_atlas.gd")
 const Feedback = preload("res://scripts/combat_feedback.gd")
 const Target = preload("res://scripts/training_target.gd")
 const Terrain = preload("res://scripts/terrain_field.gd")
+const TerrainCatalog = preload("res://terrain_engine/terrain_catalog.gd")
+const ObstacleBuilder = preload("res://terrain_engine/obstacle_builder.gd")
+const VegetationSystem = preload("res://terrain_engine/vegetation_system.gd")
 const WaterZone = preload("res://scripts/water_zone.gd")
+const ICE_SHADER := preload("res://shaders/ice_surface.gdshader")
 const SHELL_TEXTURE := preload("res://assets/pixelfx/tank-shell.png")
 
 const ORIGIN := Vector2(192, 130)
@@ -16,7 +20,8 @@ const RELOAD_TIME := 1.55
 const RELOAD_SOUND_DELAY := 0.24
 const SHOT_REACH := 425.0
 const VISUAL_SHELL_SPEED := 1250.0
-const VIEW_FIELD := Rect2(0, 38, 384, 177)
+const VIEW_FIELD := Rect2(0, 38, 384, 154)
+const CAMERA_DEADZONE := Rect2(116, 68, 152, 80)
 
 const INK := Color("#10202a")
 const PAPER := Color("#e6dfc7")
@@ -35,7 +40,11 @@ var tank: Tank
 var feedback: Feedback
 var terrain := Terrain.new()
 var water_zone: WaterZone
+var ice_zones: Array[Polygon2D] = []
+var obstacle_nodes: Array[Node2D] = []
+var vegetation := VegetationSystem.new()
 var camera_base := Transform2D.IDENTITY
+var camera_pan := Vector2.ZERO
 var hull: SpriteStack2D
 var turret: SpriteStack2D
 var targets: Array[Target] = []
@@ -46,6 +55,9 @@ var wreck_fx := EffectAtlas.new()
 var touchdown_fx := EffectAtlas.new()
 var water_ripple_fx := EffectAtlas.new()
 var water_splash_fx := EffectAtlas.new()
+var grass_rustle_fx := EffectAtlas.new()
+var snow_spray_fx := EffectAtlas.new()
+var ice_skid_fx := EffectAtlas.new()
 var font := ThemeDB.fallback_font
 var aim := Vector2(205, 95)
 var cursor_in_range := false
@@ -81,11 +93,27 @@ func _ready() -> void:
 		"res://assets/pixelfx/water-ripple.json")
 	water_splash_fx.load_frames(preload("res://assets/pixelfx/water-splash.png"),
 		"res://assets/pixelfx/water-splash.json")
+	grass_rustle_fx.load_frames(preload("res://assets/pixelfx/grass-rustle.png"),
+		"res://assets/pixelfx/grass-rustle.json")
+	snow_spray_fx.load_frames(preload("res://assets/pixelfx/snow-spray.png"),
+		"res://assets/pixelfx/snow-spray.json")
+	ice_skid_fx.load_frames(preload("res://assets/pixelfx/ice-skid.png"),
+		"res://assets/pixelfx/ice-skid.json")
+	# Explicit Z-layer stack so tree ground shadows/fallen leaves (`z = -1`)
+	# always render ABOVE the terrain & water, yet STRICTLY BELOW Y-sorted actors (`z = 0`).
+	var ground := get_node_or_null("Ground") as Sprite2D
+	if ground != null:
+		ground.position = terrain.map_offset()
+		ground.z_index = -10
 	water_zone = WaterZone.new()
 	water_zone.name = "WaterZone"
+	water_zone.z_index = -5
 	add_child(water_zone)
 	move_child(water_zone, yard.get_index())
 	water_zone.setup(terrain, _project)
+	_build_ice_zone()
+	obstacle_nodes = ObstacleBuilder.build_obstacles(terrain, yard, _project)
+	vegetation.populate(terrain, yard, _project)
 	_build_tank()
 	_setup_opponents()
 	_reset_range()
@@ -117,6 +145,33 @@ func _bind_move(action: StringName, keys: Array) -> void:
 			InputMap.action_add_event(action, event)
 
 
+func _build_ice_zone() -> void:
+	ice_zones.clear()
+	var polygons := terrain.ice_polygons_screen(_project, 64)
+	for i in polygons.size():
+		var polygon := polygons[i]
+		if polygon.is_empty():
+			continue
+		var ice := Polygon2D.new()
+		ice.name = "IceZone_%d" % i
+		ice.z_index = -4
+		ice.polygon = polygon
+		ice.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var min_pt := polygon[0]
+		var max_pt := polygon[0]
+		for p in polygon:
+			min_pt = min_pt.min(p)
+			max_pt = max_pt.max(p)
+		var ice_mat := ShaderMaterial.new()
+		ice_mat.shader = ICE_SHADER
+		ice_mat.set_shader_parameter("ice_center", (min_pt + max_pt) * 0.5)
+		ice_mat.set_shader_parameter("ice_radii", (max_pt - min_pt) * 0.5)
+		ice.material = ice_mat
+		add_child(ice)
+		move_child(ice, yard.get_index())
+		ice_zones.append(ice)
+
+
 func _build_tank() -> void:
 	tank = Tank.new()
 	tank.name = "Tank"
@@ -125,6 +180,7 @@ func _build_tank() -> void:
 	yard.add_child(tank)
 	tank.tread_landed.connect(_on_tread_landed)
 	tank.water_rippled.connect(_on_water_rippled)
+	tank.surface_fx_emitted.connect(_on_surface_fx)
 	water_zone.register_tank(tank)
 	hull = tank.hull
 	turret = tank.turret
@@ -154,6 +210,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_open_secondary_scene()
 			KEY_F3:
 				get_tree().change_scene_to_file("res://tank_battle.tscn")
+			KEY_F4:
+				get_tree().change_scene_to_file("res://vegetation_studio.tscn")
 			KEY_SPACE:
 				_begin_round()
 
@@ -166,8 +224,16 @@ func _begin_round() -> void:
 	pass
 
 
+func _view_field() -> Rect2:
+	return VIEW_FIELD
+
+
+func _camera_deadzone() -> Rect2:
+	return CAMERA_DEADZONE
+
+
 func _update_cursor(point: Vector2) -> void:
-	cursor_in_range = VIEW_FIELD.has_point(point)
+	cursor_in_range = _view_field().has_point(point)
 	Input.set_default_cursor_shape(Input.CURSOR_CROSS if cursor_in_range else Input.CURSOR_ARROW)
 	if cursor_in_range:
 		aim = get_viewport().canvas_transform.affine_inverse() * point
@@ -182,13 +248,50 @@ func _physics_process(delta: float) -> void:
 	if not tank.wrecked:
 		tank.set_gun_heading(_heading())
 	_advance_match(delta)
+	vegetation.step_interaction(_active_tanks(), delta, camera_pan + Vector2(192.0, 108.0))
 	water_zone.sync_reflections(_world_at)
-	feedback.step_engine(delta, tank.velocity.length() / 51.0, not tank.wrecked)
+	_step_camera(delta)
+	_step_audio(delta)
 	feedback.step(delta)
 	var view := camera_base
-	view.origin += feedback.camera_offset()
+	view.origin += (-camera_pan + feedback.camera_offset()).round()
 	get_viewport().canvas_transform = view
 	hud.queue_redraw()
+
+
+func _active_actor() -> Node2D:
+	return tank
+
+
+func _step_audio(delta: float) -> void:
+	feedback.step_engine(delta, tank.velocity.length() / 51.0, not tank.wrecked)
+
+
+func _step_camera(delta: float) -> void:
+	# Keep camera_pan == ZERO while inside the central deadzone so classic yard
+	# shots and existing combat tests stay pixel-identical.
+	var actor := _active_actor()
+	var dz := _camera_deadzone()
+	var local := actor.position - camera_pan
+	var target := camera_pan
+	if local.x < dz.position.x:
+		target.x += local.x - dz.position.x
+	elif local.x > dz.end.x:
+		target.x += local.x - dz.end.x
+	if local.y < dz.position.y:
+		target.y += local.y - dz.position.y
+	elif local.y > dz.end.y:
+		target.y += local.y - dz.end.y
+
+	var offset := terrain.map_offset()
+	var size := terrain.canvas_size()
+	var min_pan := offset
+	var max_pan := offset + size - Vector2(384.0, 216.0)
+	target.x = clampf(target.x, min_pan.x, max_pan.x)
+	target.y = clampf(target.y, min_pan.y, max_pan.y)
+	camera_pan = camera_pan.lerp(target, clampf(delta * 6.5, 0.0, 1.0))
+	if camera_pan.length_squared() < 0.04 and target == Vector2.ZERO:
+		camera_pan = Vector2.ZERO
 
 
 func _can_drive() -> bool:
@@ -206,7 +309,8 @@ func _advance_match(_delta: float) -> void:
 func _drive(delta: float) -> void:
 	var movement := Input.get_vector(&"drive_left", &"drive_right", &"drive_up", &"drive_down")
 	tank.drive(movement, 51.0, delta)
-	var bounded := _world_at(tank.position).clamp(Vector2(-68, -53), Vector2(68, 53))
+	var bounds := terrain.playable_bounds()
+	var bounded := _world_at(tank.position).clamp(bounds.position, bounds.end)
 	tank.position = _project(bounded)
 
 
@@ -279,12 +383,36 @@ func _on_tread_landed(point: Vector2, strength: float) -> void:
 
 func _on_water_rippled(point: Vector2, speed_ratio: float, splash: bool) -> void:
 	var ripple_scale := lerpf(0.42, 0.62, speed_ratio)
-	var ripple := water_ripple_fx.emit_at(water_zone.ripples, point, ripple_scale)
+	var target_ripples := water_zone.ripples_for(_world_at(point))
+	var ripple := water_ripple_fx.emit_at(target_ripples, point, ripple_scale)
 	ripple.name = "WaterRipple"
 	ripple.modulate.a = lerpf(0.62, 0.90, speed_ratio)
 	if splash:
 		var burst := water_splash_fx.emit_at(effect_nodes, point, lerpf(0.30, 0.46, speed_ratio))
 		burst.name = "WaterSplash"
+
+
+func _on_surface_fx(effect_id: StringName, point: Vector2, strength: float) -> void:
+	var atlas: EffectAtlas
+	var node_name := ""
+	var scale_factor := 0.5
+	match effect_id:
+		&"grass_rustle":
+			atlas = grass_rustle_fx
+			node_name = "GrassRustle"
+			scale_factor = lerpf(0.38, 0.52, strength)
+		&"snow_spray":
+			atlas = snow_spray_fx
+			node_name = "SnowSpray"
+			scale_factor = lerpf(0.42, 0.58, strength)
+		&"ice_skid":
+			atlas = ice_skid_fx
+			node_name = "IceSkid"
+			scale_factor = lerpf(0.40, 0.56, strength)
+		_:
+			return
+	var sprite := atlas.emit_at(effect_nodes, point, scale_factor)
+	sprite.name = node_name
 
 
 func _play_shell(origin: Vector2, destination: Vector2) -> float:
@@ -309,21 +437,39 @@ func _play_shell(origin: Vector2, destination: Vector2) -> float:
 
 
 func _miss_endpoint(origin: Vector2, direction: Vector2) -> Vector2:
+	var vf := _view_field()
+	var field := Rect2(vf.position + camera_pan, vf.size)
 	var distance := SHOT_REACH
 	if direction.x > 0.0:
-		distance = minf(distance, (VIEW_FIELD.end.x - origin.x) / direction.x)
+		distance = minf(distance, (field.end.x - origin.x) / direction.x)
 	elif direction.x < 0.0:
-		distance = minf(distance, (VIEW_FIELD.position.x - origin.x) / direction.x)
+		distance = minf(distance, (field.position.x - origin.x) / direction.x)
 	if direction.y > 0.0:
-		distance = minf(distance, (VIEW_FIELD.end.y - origin.y) / direction.y)
+		distance = minf(distance, (field.end.y - origin.y) / direction.y)
 	elif direction.y < 0.0:
-		distance = minf(distance, (VIEW_FIELD.position.y - origin.y) / direction.y)
+		distance = minf(distance, (field.position.y - origin.y) / direction.y)
 	return origin + direction * maxf(0.0, distance)
+
+
+func _play_cover_hit(point: Vector2, direction: Vector2, kind: StringName, delay: float) -> void:
+	if kind == &"slope":
+		var dust := touchdown_fx.emit_at(effect_nodes, point, 0.42, false, 0.0, delay)
+		dust.name = "SlopeImpact"
+	else:
+		impact_fx.emit_at(effect_nodes, point, 0.28, false, direction.angle(), delay)
+	var blast := armor_fx.emit_at(effect_nodes, point, 0.34, false, 0.0, delay)
+	blast.name = "CoverBlast"
+	feedback.play_cue(&"impact", -11.0, 0.85 if kind == &"slope" else 1.05)
 
 
 func _resolve_shot(origin: Vector2, direction: Vector2, flight_start: Vector2,
 		_hostile: bool = false) -> void:
 	var endpoint := origin + direction * SHOT_REACH
+	var origin_world := _world_at(origin)
+	var end_world := _world_at(endpoint)
+	var shooter_z := tank.terrain_elevation + 5.5
+	var cover := terrain.raycast_cover(origin_world, shooter_z, end_world, shooter_z)
+
 	var nearest := 2.0
 	var hit_target: Target
 	for target in targets:
@@ -333,6 +479,13 @@ func _resolve_shot(origin: Vector2, direction: Vector2, flight_start: Vector2,
 		if fraction >= 0.0 and fraction < nearest:
 			nearest = fraction
 			hit_target = target
+
+	if bool(cover["hit"]) and (hit_target == null or float(cover["fraction"]) < nearest):
+		var block_screen := _project(cover["world_pos"]) - Vector2(0.0, float(cover["height"]) * 0.55)
+		var delay := _play_shell(flight_start, block_screen)
+		_play_cover_hit(block_screen, direction, cover["kind"], delay)
+		return
+
 	if hit_target != null:
 		var point := origin.lerp(endpoint, nearest)
 		_register_hit(hit_target, point, direction, _play_shell(flight_start, point))
@@ -366,6 +519,7 @@ func _reset_range() -> void:
 	hits = 0
 	cleared = 0
 	feedback.reset()
+	camera_pan = Vector2.ZERO
 	get_viewport().canvas_transform = camera_base
 	water_zone.clear_ripples()
 	for effect in effect_nodes.get_children():
@@ -391,6 +545,15 @@ func _draw_hud() -> void:
 	hud.draw_string(font, Vector2(39, 19), "Switchyard", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, PAPER)
 	hud.draw_string(font, Vector2(40, 30), _mode_caption(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, MUTED)
 
+	_draw_status()
+	_draw_score()
+	_draw_surface_badge()
+	_draw_minimap()
+	_draw_controls()
+	_draw_result()
+
+
+func _draw_status() -> void:
 	var status := "READY"
 	var status_color := TEAL
 	if reload_left > 0.0:
@@ -407,9 +570,107 @@ func _draw_hud() -> void:
 		var fill := 48.0 * (1.0 - reload_left / RELOAD_TIME)
 		hud.draw_rect(Rect2(164, 23, fill, 3), status_color)
 
-	_draw_score()
-	_draw_controls()
-	_draw_result()
+
+func _minimap_enemies() -> Array[Vector2]:
+	return []
+
+
+func _minimap_allies() -> Array[Vector2]:
+	return []
+
+
+func _active_tanks() -> Array:
+	return [tank] if tank != null else []
+
+
+func _draw_minimap(custom_rect: Rect2 = Rect2(298, 130, 78, 56), alpha: float = 0.80) -> void:
+	if terrain == null:
+		return
+	var map_rect := custom_rect
+	var bounds := terrain.playable_bounds()
+	hud.draw_rect(map_rect, Color(INK.r, INK.g, INK.b, alpha))
+	for zone in terrain.zones:
+		var ztype := str(zone.get("type", ""))
+		var zcol := Color("#556664")
+		match ztype:
+			"grass": zcol = Color("#4c7a4d", 0.72)
+			"snow": zcol = Color("#cfe2ea", 0.72)
+			"ice": zcol = Color("#7ec4db", 0.78)
+			"water": zcol = Color("#285c70", 0.85)
+			"slope": zcol = Color("#8f966a", 0.82)
+			"crater": zcol = Color("#3a322a", 0.85)
+			"rough": zcol = Color("#635645", 0.78)
+		if zone.has("rect"):
+			var r: Array = zone["rect"]
+			var p0 := _to_minimap(Vector2(float(r[0]), float(r[1])), bounds, map_rect)
+			var p1 := _to_minimap(Vector2(float(r[0]) + float(r[2]), float(r[1]) + float(r[3])), bounds, map_rect)
+			hud.draw_rect(Rect2(p0, p1 - p0), zcol)
+		elif zone.has("center"):
+			var c: Array = zone["center"]
+			var mc := _to_minimap(Vector2(float(c[0]), float(c[1])), bounds, map_rect)
+			var rad := 3.0
+			if zone.has("outer_radii"):
+				rad = clampf(float(zone["outer_radii"][0]) / bounds.size.x * map_rect.size.x, 2.0, 12.0)
+			elif zone.has("radii"):
+				rad = clampf(float(zone["radii"][0]) / bounds.size.x * map_rect.size.x, 2.0, 12.0)
+			elif zone.has("outer_radius"):
+				rad = clampf(float(zone["outer_radius"]) / bounds.size.x * map_rect.size.x, 1.8, 8.0)
+			hud.draw_circle(mc, rad, zcol)
+	# Obstacles as bright cream ticks.
+	for obs in terrain.obstacles:
+		var wr: Rect2 = obs["world_rect"]
+		var o0 := _to_minimap(wr.position, bounds, map_rect)
+		var o1 := _to_minimap(wr.end, bounds, map_rect)
+		hud.draw_rect(Rect2(o0, (o1 - o0).max(Vector2(1.5, 1.5))), PAPER)
+	# Enemy markers.
+	for ep in _minimap_enemies():
+		hud.draw_rect(Rect2(_to_minimap(ep, bounds, map_rect) - Vector2(1, 1), Vector2(3, 3)), CARMINE)
+	# Inactive parked actors.
+	for ap in _minimap_allies():
+		hud.draw_rect(Rect2(_to_minimap(ap, bounds, map_rect) - Vector2(1, 1), Vector2(2.5, 2.5)), TEAL)
+	# Active player marker.
+	var actor := _active_actor()
+	if actor != null:
+		var pp := _to_minimap(_world_at(actor.position), bounds, map_rect)
+		hud.draw_rect(Rect2(pp - Vector2(1.5, 1.5), Vector2(3, 3)), Color("#fff2a6"))
+	hud.draw_rect(map_rect, Color("#496369"), false, 1.0)
+
+
+func _to_minimap(world_pos: Vector2, bounds: Rect2, rect: Rect2) -> Vector2:
+	var nx := clampf((world_pos.x - bounds.position.x) / maxf(bounds.size.x, 1.0), 0.0, 1.0)
+	var ny := clampf((world_pos.y - bounds.position.y) / maxf(bounds.size.y, 1.0), 0.0, 1.0)
+	return rect.position + Vector2(nx * rect.size.x, ny * rect.size.y)
+
+
+func _draw_surface_badge(pos: Vector2 = Vector2(10, 44)) -> void:
+	var actor := _active_actor()
+	if actor == null:
+		return
+	var surface: StringName = actor.get("current_surface")
+	if surface == &"flat":
+		return
+	var mat := TerrainCatalog.get_material(surface)
+	var label := str(mat.get("label", ""))
+	if label.is_empty():
+		return
+	var accent := TEAL
+	match surface:
+		&"ice":
+			accent = Color("#a8e6f5")
+		&"snow":
+			accent = Color("#dceef5")
+		&"grass":
+			accent = Color("#87c47a")
+		&"slope":
+			accent = Color("#b8c98e")
+		&"rough", &"crater":
+			accent = AMBER
+		&"water":
+			accent = Color("#6fc3d6")
+	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + 10
+	hud.draw_rect(Rect2(pos.x, pos.y, w, 13), Color(INK.r, INK.g, INK.b, 0.72))
+	hud.draw_rect(Rect2(pos.x, pos.y, w, 13), accent, false, 1.0)
+	hud.draw_string(font, Vector2(pos.x + 5, pos.y + 9), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, accent)
 
 
 func _mode_caption() -> String:
@@ -424,8 +685,8 @@ func _draw_score() -> void:
 
 
 func _draw_controls() -> void:
-	hud.draw_rect(Rect2(0, 216, 384, 24), INK)
-	hud.draw_line(Vector2(0, 215), Vector2(384, 215), Color("#3a5056"))
+	hud.draw_rect(Rect2(0, 192, 384, 24), INK)
+	hud.draw_line(Vector2(0, 191), Vector2(384, 191), Color("#3a5056"))
 	_key_label(12, "WASD", "Drive")
 	_key_label(106, "LMB", "Fire")
 	_key_label(201, "F", "Reset")
@@ -434,13 +695,13 @@ func _draw_controls() -> void:
 
 func _draw_result() -> void:
 	if cleared == targets.size():
-		hud.draw_rect(Rect2(103, 190, 178, 21), INK)
-		hud.draw_rect(Rect2(103, 190, 178, 21), TEAL, false, 1.0)
-		hud.draw_string(font, Vector2(103, 204), "Range clear  /  F to reset", HORIZONTAL_ALIGNMENT_CENTER, 178, 10, PAPER)
+		hud.draw_rect(Rect2(103, 166, 178, 21), INK)
+		hud.draw_rect(Rect2(103, 166, 178, 21), TEAL, false, 1.0)
+		hud.draw_string(font, Vector2(103, 180), "Range clear  /  F to reset", HORIZONTAL_ALIGNMENT_CENTER, 178, 10, PAPER)
 
 
 func _key_label(x: int, key: String, caption: String) -> void:
 	var width := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 8
-	hud.draw_rect(Rect2(x, 221, width, 14), Color("#273a44"))
-	hud.draw_string(font, Vector2(x + 4, 231), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, AMBER)
-	hud.draw_string(font, Vector2(x + width + 5, 231), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, PAPER)
+	hud.draw_rect(Rect2(x, 197, width, 14), Color("#273a44"))
+	hud.draw_string(font, Vector2(x + 4, 207), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, AMBER)
+	hud.draw_string(font, Vector2(x + width + 5, 207), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, PAPER)

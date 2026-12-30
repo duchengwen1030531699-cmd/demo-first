@@ -1,0 +1,73 @@
+{
+  "name": "grass_clover_01",
+  "source_plant": "procedural_suite_2x1",
+  "preset": "bush_hex_anti_shimmer",
+  "fps": 12,
+  "frame": {
+    "width": 64,
+    "height": 44
+  },
+  "pivot": {
+    "x": 32,
+    "y": 39
+  },
+  "ground": "grass_clover_01_ground.png",
+  "plant": {
+    "idle": {
+      "files": [
+        "grass_clover_01_idle.png"
+      ],
+      "frames": 1,
+      "columns": 1,
+      "rows": 1,
+      "loop": true
+    },
+    "breeze": {
+      "files": [
+        "grass_clover_01_breeze.png"
+      ],
+      "frames": 36,
+      "columns": 12,
+      "rows": 3,
+      "loop": true
+    },
+    "wind": {
+      "files": [
+        "grass_clover_01_wind.png"
+      ],
+      "frames": 32,
+      "columns": 8,
+      "rows": 4,
+      "loop": true
+    },
+    "shake": {
+      "files": [
+        "grass_clover_01_shake.png"
+      ],
+      "frames": 16,
+      "columns": 8,
+      "rows": 2,
+      "loop": false
+    }
+  },
+  "leaves": {
+    "drift": {
+      "files": [
+        "grass_clover_01_drift.png"
+      ],
+      "frames": 48,
+      "columns": 12,
+      "rows": 4,
+      "loop": true
+    },
+    "fall": {
+      "files": [
+        "grass_clover_01_fall.png"
+      ],
+      "frames": 48,
+      "columns": 12,
+      "rows": 4,
+      "loop": false
+    }
+  }
+}

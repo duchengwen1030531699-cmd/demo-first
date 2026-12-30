@@ -2,6 +2,7 @@ extends CharacterBody2D
 
 signal tread_landed(point: Vector2, strength: float)
 signal water_rippled(point: Vector2, speed_ratio: float, splash: bool)
+signal surface_fx_emitted(effect_id: StringName, point: Vector2, strength: float)
 
 const Stack = preload("res://scripts/tank_stack.gd")
 const SQUASH := 0.5
@@ -45,7 +46,8 @@ var lift_sign := 0.0
 var landing_impulse := Vector3.ZERO
 var pending_reactions: Array[HitReaction] = []
 
-# Terrain suspension & water wading state (visual pose only; collision stays fixed).
+# Terrain suspension & surface physics state (visual pose only; collision stays fixed).
+var current_surface: StringName = &"flat"
 var terrain_elevation := 0.0
 var terrain_pitch := 0.0
 var terrain_roll := 0.0
@@ -53,9 +55,14 @@ var terrain_roughness := 0.0
 var water_depth := 0.0
 var in_water := false
 var terrain_speed_scale := 1.0
+var terrain_accel_scale := 1.0
+var terrain_turn_scale := 1.0
+var terrain_lateral_grip := 1.0
+var lateral_slip_speed := 0.0
 var _bump_phase := 0.0
 var _bump_cooldown := 0.0
 var _ripple_cooldown := 0.0
+var _surface_fx_cooldown := 0.0
 var _was_in_water := false
 var _prev_target_pitch := 0.0
 var _target_elevation := 0.0
@@ -90,8 +97,30 @@ func _ready() -> void:
 
 func drive(direction: Vector2, speed: float, delta: float) -> void:
 	if direction != Vector2.ZERO:
-		hull.yaw = rotate_toward(hull.yaw, yaw_for(direction), delta * 7.0)
-	velocity = velocity.move_toward(direction * speed * terrain_speed_scale, delta * 210.0)
+		hull.yaw = rotate_toward(hull.yaw, yaw_for(direction), delta * 7.0 * terrain_turn_scale)
+	var target_vel := direction * speed * terrain_speed_scale
+	if terrain_lateral_grip >= 0.99:
+		# Crisp stock response on concrete so existing combat/dodge timings stay exact.
+		velocity = velocity.move_toward(target_vel, delta * 210.0 * terrain_accel_scale)
+		lateral_slip_speed = 0.0
+	else:
+		# Top-down lateral-friction drift model (adapted from open-source Godot 4
+		# DriftCarG4 lateral velocity decomposition): decompose strictly in
+		# un-squashed space where fwd and rgt are orthonormal (fwd.dot(rgt) == 0),
+		# then re-apply isometric SQUASH so velocity can never amplify diagonally.
+		var accel := (210.0 if direction != Vector2.ZERO else 145.0) * terrain_accel_scale
+		velocity = velocity.move_toward(target_vel, delta * accel)
+		var fwd := Vector2.UP.rotated(hull.yaw)
+		var rgt := Vector2.RIGHT.rotated(hull.yaw)
+		var unsq := Vector2(velocity.x, velocity.y / SQUASH)
+		var fwd_speed := unsq.dot(fwd)
+		var lat_speed := unsq.dot(rgt)
+		var damp := exp(-lerpf(2.2, 22.0, clampf(terrain_lateral_grip, 0.0, 1.0)) * delta)
+		lat_speed *= damp
+		lateral_slip_speed = absf(lat_speed) * 0.75
+		var recombined := fwd * fwd_speed + rgt * lat_speed
+		velocity = Vector2(recombined.x, recombined.y * SQUASH)
+		velocity = velocity.limit_length(maxf(speed * terrain_speed_scale, 1.0) * 1.12)
 	move_and_slide()
 
 
@@ -104,7 +133,10 @@ func apply_terrain(sample: Dictionary, delta: float) -> void:
 	var rough := clampf(float(sample.get("roughness", 0.0)), 0.0, 1.0)
 	var depth := clampf(float(sample.get("water_depth", 0.0)), 0.0, 1.0)
 	var slope := float(sample.get("slope_along_heading", 0.0))
+	var surface: StringName = sample.get("surface", &"flat")
+	var material: Dictionary = sample.get("material", {})
 
+	current_surface = surface
 	_target_elevation = target_elev
 	_target_pitch = target_pitch
 	_target_roll = target_roll
@@ -115,27 +147,29 @@ func apply_terrain(sample: Dictionary, delta: float) -> void:
 	var speed := velocity.length()
 	var speed_ratio := clampf(speed / 51.0, 0.0, 1.0)
 
-	# Compute driving speed multiplier: uphill drag, downhill assist, mud/water resistance.
-	var slope_scale := clampf(1.0 - slope * 0.85, 0.68, 1.14)
-	var rough_scale := lerpf(1.0, 0.86, rough)
-	var water_scale := lerpf(1.0, 0.76, depth)
-	terrain_speed_scale = slope_scale * rough_scale * water_scale
+	# Combine material preset multipliers with slope torque (uphill drag / downhill assist).
+	var slope_scale := clampf(1.0 - slope * 0.95, 0.65, 1.18)
+	var base_speed := float(material.get("speed_scale", 1.0))
+	terrain_speed_scale = base_speed * slope_scale
+	terrain_accel_scale = float(material.get("accel_scale", 1.0))
+	terrain_turn_scale = float(material.get("turn_scale", 1.0))
+	terrain_lateral_grip = float(material.get("lateral_grip", 1.0))
 
-	# Smooth suspension follow toward sampled ground pose.
+	# Smooth suspension follow toward sampled ground pose (supports hills + craters).
 	var elev_rate := clampf(delta * 11.0, 0.0, 1.0)
 	var ang_rate := clampf(delta * 9.0, 0.0, 1.0)
 	terrain_elevation = lerpf(terrain_elevation, target_elev, elev_rate)
 	terrain_pitch = lerpf(terrain_pitch, target_pitch, ang_rate)
 	terrain_roll = lerpf(terrain_roll, target_roll, ang_rate)
 
-	# Tactile rim/bottoming jolt when crossing the crater lip or landing on the pit floor.
+	# Tactile rim/bottoming jolt when crossing the crater lip or hill crest.
 	var pitch_delta := target_pitch - _prev_target_pitch
 	if absf(pitch_delta) > 0.045 and speed > 6.0 and lift_peak <= 0.0:
 		var jolt_sign := -1.0 if pitch_delta < 0.0 else 1.0
 		_add_rock(Vector3(0.0, jolt_sign * 1.1 * speed_ratio, clampf(target_roll * 0.05, -0.04, 0.04)))
 	_prev_target_pitch = target_pitch
 
-	# Bumpy / pothole vibration while moving over rough ground.
+	# Bumpy / pothole / grass / snow vibration while moving.
 	var wobble_pitch := 0.0
 	var wobble_roll := 0.0
 	_bump_cooldown = maxf(0.0, _bump_cooldown - delta)
@@ -174,6 +208,23 @@ func apply_terrain(sample: Dictionary, delta: float) -> void:
 		var wake_point := position + Vector2(rear.x, rear.y * SQUASH)
 		water_rippled.emit(wake_point, speed_ratio, speed_ratio > 0.72 and depth > 0.4)
 	_was_in_water = in_water
+
+	# Emit biome surface particles (grass rustle, snow spray, ice skid shards).
+	_surface_fx_cooldown = maxf(0.0, _surface_fx_cooldown - delta)
+	var fx_id: StringName = material.get("effect", &"")
+	if _surface_fx_cooldown <= 0.0 and fx_id != &"" and fx_id != &"water_ripple":
+		var should_emit := false
+		var fx_strength := speed_ratio
+		if fx_id == &"ice_skid":
+			should_emit = lateral_slip_speed > 5.5 or speed > 28.0
+			fx_strength = clampf(maxf(lateral_slip_speed / 28.0, speed_ratio * 0.65), 0.35, 1.0)
+		else:
+			should_emit = speed > 6.0
+		if should_emit:
+			_surface_fx_cooldown = 0.14 if fx_id == &"ice_skid" else lerpf(0.32, 0.16, speed_ratio)
+			var rear_dir := Vector2.DOWN.rotated(hull.yaw) * 7.0
+			var fx_point := position + Vector2(rear_dir.x, rear_dir.y * SQUASH)
+			surface_fx_emitted.emit(fx_id, fx_point, fx_strength)
 
 
 func yaw_for(direction: Vector2) -> float:
@@ -384,6 +435,7 @@ func restore() -> void:
 	lift_sign = 0.0
 	landing_impulse = Vector3.ZERO
 	pending_reactions.clear()
+	current_surface = &"flat"
 	terrain_elevation = 0.0
 	terrain_pitch = 0.0
 	terrain_roll = 0.0
@@ -391,9 +443,14 @@ func restore() -> void:
 	water_depth = 0.0
 	in_water = false
 	terrain_speed_scale = 1.0
+	terrain_accel_scale = 1.0
+	terrain_turn_scale = 1.0
+	terrain_lateral_grip = 1.0
+	lateral_slip_speed = 0.0
 	_bump_phase = 0.0
 	_bump_cooldown = 0.0
 	_ripple_cooldown = 0.0
+	_surface_fx_cooldown = 0.0
 	_was_in_water = false
 	_prev_target_pitch = 0.0
 	_target_elevation = 0.0

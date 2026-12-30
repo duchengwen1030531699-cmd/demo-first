@@ -77,44 +77,11 @@ def _paint_terrain_features(draw):
 
 
 def paint_range():
-    image = Image.new("RGB", SIZE, "#101922")
-    draw = ImageDraw.Draw(image)
-    for y in range(34, 215, 5):
-        for x in range(2 if y % 2 else 0, 384, 5):
-            draw.point((x, y), fill="#1b2a34")
-    box(draw, -86, -70, 172, 140, -7, ("#687368", "#323d46", "#282f3a", "#819283"))
-    draw.polygon(quad(-86, -70, 172, 140), fill="#5b6865", outline="#859082")
-    draw.polygon(quad(-80, -63, 160, 126), fill="#414f55", outline="#343f49")
-
-    for x in range(-80, 80, 8):
-        for y in range(-63, 63, 8):
-            if abs(x) > 62 or y < -48 or y > 47:
-                draw.polygon(quad(x, y, 6, 6), fill=rng.choice(("#52625e", "#4d605e", "#4b595b", "#586963")))
-
-    for _ in range(650):
-        x, y = rng.randrange(-80, 80), rng.randrange(-63, 63)
-        draw.point(project(x, y), fill=rng.choice(("#4b5b5f", "#556367", "#3b4a51", "#5a6b69")))
-
-    for x in (-38, 2, 42):
-        draw.polygon(quad(x - 14, -48, 28, 25), fill="#35454c", outline="#697a77")
-        for i in range(-11, 12, 6):
-            draw.line([project(x + i, -23), project(x + i + 3, -25)], fill="#c7a46e")
-        for y in range(-18, 25, 8):
-            draw.line([project(x, y), project(x, y + 3)], fill="#667c79")
-        draw.polygon(quad(x - 12, 27, 24, 22), outline="#899388")
-        draw.line([project(x - 8, 49), project(x + 8, 49)], fill="#c7a46e")
-
-    for x in range(-63, 62, 7):
-        tone = "#b09364" if x % 2 else "#8e794f"
-        draw.line([project(x, 18), project(x + 3, 18)], fill=tone)
-
-    for x, y in [(-71, -56), (70, -55), (-70, 54), (70, 55)]:
-        draw.polygon(quad(x, y, 7, 7), fill="#252f37", outline="#81908a")
-        draw.line([project(x + 2, y + 2), project(x + 5, y + 2)], fill="#d9c181")
-
-    _paint_terrain_features(draw)
-
-    image.save(ASSETS / "range.png")
+    """Delegate range ground baking to the data-driven terrain_baker + JSON manifest."""
+    from pathlib import Path
+    import terrain_baker
+    root = Path(__file__).resolve().parents[1]
+    terrain_baker.bake_map(root / "assets/maps/battle_yard.terrain.json", ASSETS / "range.png")
 
 
 ENEMY_ARMOR = {

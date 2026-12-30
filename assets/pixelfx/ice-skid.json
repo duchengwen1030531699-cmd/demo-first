@@ -1,0 +1,281 @@
+{
+ "frames": [
+  {
+   "filename": "ice-skid 0",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 1",
+   "frame": {
+    "x": 52,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 2",
+   "frame": {
+    "x": 104,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 3",
+   "frame": {
+    "x": 0,
+    "y": 32,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 4",
+   "frame": {
+    "x": 52,
+    "y": 32,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 5",
+   "frame": {
+    "x": 104,
+    "y": 32,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 6",
+   "frame": {
+    "x": 0,
+    "y": 64,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 7",
+   "frame": {
+    "x": 52,
+    "y": 64,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 8",
+   "frame": {
+    "x": 104,
+    "y": 64,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 9",
+   "frame": {
+    "x": 0,
+    "y": 96,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  },
+  {
+   "filename": "ice-skid 10",
+   "frame": {
+    "x": 52,
+    "y": 96,
+    "w": 52,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 52,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 52,
+    "h": 32
+   },
+   "duration": 56
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/patch-gg/pixelfx",
+  "version": "1",
+  "image": "ice-skid.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 156,
+   "h": 128
+  },
+  "scale": "1",
+  "frameTags": [
+   {
+    "name": "ice-skid",
+    "from": 0,
+    "to": 10,
+    "direction": "forward"
+   }
+  ],
+  "pixelfx": {
+   "id": "ice/ice-skid",
+   "name": "Ice skid",
+   "fps": 18,
+   "loop": false,
+   "frames": 11,
+   "frameSize": [
+    52,
+    32
+   ],
+   "pivot": [
+    26,
+    24
+   ],
+   "columns": 3
+  }
+ }
+}
