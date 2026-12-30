@@ -131,7 +131,7 @@ func _verify() -> void:
 			_click(enemy.hit_center())
 			if scene.hits == 1:
 				var blast := scene.effect_nodes.get_node_or_null("ArmorBlast") as AnimatedSprite2D
-				_check(blast != null and blast.position.distance_to(enemy.hit_center()) < 6.0,
+				_check(blast != null and blast.position.distance_to(enemy.hit_center()) < Enemy.HIT_RADIUS * 0.5,
 					"The armor explosion starts on the tank rather than the ground")
 				_check(enemy.damage_level > 0 and enemy.hull.sheet != enemy.hull_skins[0],
 					"Enemy armor stays damaged after a nonfatal hit")

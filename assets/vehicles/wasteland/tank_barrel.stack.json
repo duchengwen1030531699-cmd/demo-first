@@ -2,8 +2,8 @@
   "format": "ply2d-stack/1",
   "name": "Tank Barrel",
   "size": [
-    20,
-    196,
+    24,
+    236,
     24
   ],
   "slices": 24,

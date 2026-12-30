@@ -254,21 +254,21 @@ def bake_turret(source):
 
 
 def bake_barrel(source):
-    width, length, height = 20, 196, 24
+    width, length, height = 24, 236, 24
     x, y, z = grid(width, length, height)
     across = x * width
-    high = (z * height) - 15.0
+    high = (z * height) - 12.0
     # The frame center is the turret pivot. The barrel points toward frame y=0.
     # The muzzle and the sleeve stay attached to this independent rotating stack.
-    radius = profile([(.012, 3.3), (.067, 3.3), (.07, 2.3),
-                      (.372, 2.5), (.38, 5.0), (.52, 5.0)], y)
+    radius = profile([(.012, 4.4), (.066, 4.4), (.070, 3.3),
+                      (.302, 3.6), (.306, 5.2), (.432, 5.2)], y)
     cross = across**2 + high**2
-    solid = (cross <= radius**2) & (y >= .012) & (y <= .52)
+    solid = (cross <= radius**2) & (y >= .012) & (y <= .432)
     top = Reference(source, (92, 232, 446, 278))
     left = Reference(source, (92, 577, 445, 615))
-    deck = top.sample(y / .52, .5 - x)
-    side = left.sample(y / .52, .49 - high / 15)
-    nose = np.where((cross < 3.1)[..., None], [27, 26, 27], [99, 103, 106])
+    deck = top.sample(y / .432, .5 - x)
+    side = left.sample(y / .432, .49 - high / 14.0)
+    nose = np.where((cross < 5.2)[..., None], [27, 26, 27], [99, 103, 106])
     return solid, surface_colors(solid, deck, side, nose)
 
 
@@ -339,7 +339,7 @@ def save_hub(name):
     Image.fromarray(pixels, "RGB").save(OUTPUT / (name + "_hub.png"), optimize=True)
 
 
-def save_running_gear(name, shape, running, wheels=None):
+def save_running_gear(name, shape, running, wheels=None, body=None):
     h, d, w = shape
     x, y, z = grid(w, d, h)
     side = (x > 0).astype(np.uint8)
@@ -371,6 +371,24 @@ def save_running_gear(name, shape, running, wheels=None):
                 along, up = wheel_plane(y, z, d, h, axle, axle_height, radius)
                 wheel = wheels & (np.abs(x) > .427) & (up**2 + along**2 <= 1)
                 paint_wheel_map(data, wheel, along, up, side + first_id)
+    if body is not None:
+        # Bake exposed front-facing headlamp voxels directly into part=7 so the
+        # shader illuminates the true 3D lamp sockets with zero floating overlap.
+        front_skin = body & (~np.roll(body, 1, axis=1) | ~np.roll(body, 2, axis=1))
+        front_skin[:, 0, :] = body[:, 0, :]
+        ax = np.abs(x)
+        if name == "truck":
+            lamp_box = (y >= .03) & (y <= .10) & (ax >= .215) & (ax <= .345) & (z >= .39) & (z <= .51)
+            headlights = front_skin & lamp_box & (~running)
+        else:
+            lamp_box = (y >= .015) & (y <= .12) & (ax >= .145) & (ax <= .255) & (z >= .50) & (z <= .69)
+            not_wheels = ~wheels if wheels is not None else True
+            headlights = front_skin & lamp_box & (~running) & not_wheels
+        data[..., 0][headlights] = 255
+        data[..., 1][headlights] = 255
+        data[..., 2][headlights] = 7
+        data[..., 3][headlights] = 255
+        print(f"{name} headlight voxels: {int(headlights.sum())}")
     strip = data.transpose(1, 0, 2, 3).reshape(d, h * w, 4)
     Image.fromarray(strip, "RGBA").save(OUTPUT / (name + "_running_gear.png"), optimize=True)
     save_hub(name)
@@ -402,10 +420,10 @@ def main():
         body, front_wheels, rear_wheels, color = bake_truck(truck)
         save_stack("truck", body, color)
         save_stack("truck_front_wheels", front_wheels, color, manifest=False)
-        save_running_gear("truck", body.shape, front_wheels | rear_wheels)
+        save_running_gear("truck", body.shape, front_wheels | rear_wheels, body=body)
     with Image.open(CONCEPTS / "wide-tank.png") as tank:
         hull, hull_color, tread, wheels = bake_tank_hull(tank)
-        save_running_gear("tank", hull.shape, tread, wheels)
+        save_running_gear("tank", hull.shape, tread, wheels, body=hull)
         for part, (solid, color) in (("hull", (hull, hull_color)), ("turret", bake_turret(tank)), ("barrel", bake_barrel(tank))):
             for prefix, paint in (("tank", color), ("enemy", enemy_finish(color))):
                 name = f"{prefix}_{part}"
