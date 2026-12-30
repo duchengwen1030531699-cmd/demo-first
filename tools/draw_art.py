@@ -106,27 +106,29 @@ def paint_car():
                     if h in (1, 3):
                         draw.line((x, y + 2, x + 3, y + 2), fill="#637379")
         if 2 <= h <= 6:
-            draw.rounded_rectangle((4, 3, 17, 30), radius=3, fill=["#453437", "#8b473b", "#b55540", "#dc7046", "#f28c52"][h - 2])
+            draw.rounded_rectangle((4, 3, 17, 30), radius=3, fill=["#463938", "#6f4b3f", "#8f5946", "#a76b50", "#b47d5a"][h - 2])
             if h in (3, 4, 5):
                 draw.line((6, 3, 15, 3), fill="#3b4b52")
                 draw.line((6, 30, 15, 30), fill="#3b4b52")
                 if h == 5:
-                    draw.point([(6, 4), (15, 4)], fill="#fff2b6")
-                    draw.point([(6, 29), (15, 29)], fill="#fa4964")
+                    draw.point([(6, 4), (15, 4)], fill="#d7c59d")
+                    draw.point([(6, 29), (15, 29)], fill="#ad534d")
             if h == 6:
                 draw.rectangle((6, 17, 15, 27), fill="#815040")
-                draw.line((6, 18, 15, 18), fill="#e09763")
+                draw.line((6, 18, 15, 18), fill="#bc8d68")
                 for x in (7, 9, 11, 13, 15):
-                    draw.line((x, 19, x, 26), fill="#ab6450")
+                    draw.line((x, 19, x, 26), fill="#9b6651")
+                draw.line((4, 22, 4, 25), fill="#68463a")
+                draw.point([(5, 12), (16, 23), (15, 29)], fill="#705247")
         if 7 <= h <= 10:
             top = 9 + (h - 7)
-            draw.rounded_rectangle((6, top, 15, 17), radius=1, fill="#385b6d" if h < 10 else "#f6ba73")
+            draw.rounded_rectangle((6, top, 15, 17), radius=1, fill="#4a5c60" if h < 10 else "#bf9c75")
             if h < 10:
-                draw.line((7, top, 14, top), fill="#8cbaba")
-                draw.point([(6, 15), (15, 15)], fill="#c6ccc0")
+                draw.line((7, top, 14, top), fill="#839695")
+                draw.point([(6, 15), (15, 15)], fill="#b2aaa0")
             else:
-                draw.line((7, top, 14, top), fill="#ffe0a1")
-                draw.line((10, 13, 10, 16), fill="#fbdeaf")
+                draw.line((7, top, 14, top), fill="#d0b594")
+                draw.line((10, 13, 10, 16), fill="#aa885f")
         layers.append(image)
 
     strip = Image.new("RGBA", (size[0] * len(layers), size[1]))

@@ -6,14 +6,32 @@ signal surface_fx_emitted(effect_id: StringName, point: Vector2, strength: float
 
 const Stack = preload("res://scripts/tank_stack.gd")
 const SQUASH := 0.5
-const GUN_HEIGHT := 10.0
-const BARREL_REACH := 24.0
-const HIT_RADIUS := 10.0
+const FOOTPRINT_HALF_SIZE := Vector2(19.0, 29.2)
+const TREAD_HALF_WIDTH := 19.6
+const ROAD_WHEEL_RADIUS := 2.88
+const IDLER_RADIUS := 3.04
+const FORWARD_SPEED := 56.0
+const REVERSE_SPEED := 23.0
+const DRIVE_ACCEL := 72.0
+const SERVICE_BRAKE := 132.0
+const COAST_BRAKE := 89.0
+const PIVOT_TURN_RATE := 1.16
+const MOVING_TURN_RATE := 0.67
+const TURN_ACCEL := 2.75
+const TURN_BRAKE := 4.1
+# The isometric map's two world-space axes each project at sqrt(2) on the ground.
+const TERRAIN_CONTACT := Vector2(17.0, 27.0) * 0.707107
+const GUN_MOUNT_HEIGHT := 13.2
+const GUN_HEIGHT := GUN_MOUNT_HEIGHT + 15.0 * Stack.VOXEL_SIZE
+const BARREL_REACH := 95.0 * Stack.VOXEL_SIZE
+const HIT_HEIGHT := 13.4
+const SHOT_HEIGHT := 10.45
+const HIT_RADIUS := 13.5
 const ROCK_FREQUENCY := 22.0
 const ROCK_DAMPING := 8.0
 const SIDE_LIFT_RISE := 0.105
 const SIDE_LIFT_FALL := 0.165
-const SIDE_LIFT_MAX := 0.16
+const SIDE_LIFT_MAX := 0.114
 const MAX_TERRAIN_PITCH := 0.38
 const MAX_TERRAIN_ROLL := 0.32
 
@@ -31,6 +49,7 @@ var turret: Stack
 var barrel: Stack
 var body_visual := Node2D.new()
 var footprint := CollisionShape2D.new()
+var _ground_shape := ConvexPolygonShape2D.new()
 var hostile := false
 var wrecked := false
 var gun_heading := Vector2.RIGHT
@@ -68,36 +87,97 @@ var _prev_target_pitch := 0.0
 var _target_elevation := 0.0
 var _target_pitch := 0.0
 var _target_roll := 0.0
+var _turn_rate := 0.0
 
 
 func _ready() -> void:
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
-	var shape := RectangleShape2D.new()
-	shape.size = Vector2(24, 15)
-	footprint.shape = shape
+	footprint.shape = _ground_shape
 	add_child(footprint)
 
 	var prefix := "enemy" if hostile else "tank"
-	hull = _load_stack("TankHull", "res://assets/%s_hull.stack.json" % prefix, true)
+	hull = _load_stack("TankHull", prefix + "_hull", true)
+	hull.load_running_gear("tank")
 	hull_skins.append(hull.sheet)
 	for level in [1, 2]:
-		var skin := load("res://assets/%s_hull_damage_%d_slices.png" % [prefix, level]) as Texture2D
+		var skin := load(Stack.VEHICLE_ASSETS.path_join("%s_hull_damage_%d_slices.png" % [prefix, level])) as Texture2D
 		hull_skins.append(skin)
-	turret = _load_stack("TankTurret", "res://assets/%s_turret.stack.json" % prefix, false)
-	barrel = _load_stack("TankBarrel", "res://assets/%s_barrel.stack.json" % prefix, false)
-	turret.mount_height = GUN_HEIGHT - 3.0
+	turret = _load_stack("TankTurret", prefix + "_turret", false)
+	barrel = _load_stack("TankBarrel", prefix + "_barrel", false)
+	turret.mount_height = GUN_MOUNT_HEIGHT
 	barrel.mount_height = turret.mount_height
 	body_visual.name = "BodyVisual"
 	add_child(body_visual)
 	body_visual.add_child(hull)
 	body_visual.add_child(barrel)
 	body_visual.add_child(turret)
+	set_hull_yaw(hull.yaw)
 	set_gun_heading(gun_heading)
 
 
-func drive(direction: Vector2, speed: float, delta: float) -> void:
+func set_hull_yaw(angle: float) -> void:
+	hull.yaw = angle
+	hull.sync_ground_footprint(_ground_shape, FOOTPRINT_HALF_SIZE)
+
+
+func drive_tracks(throttle: float, steering: float, delta: float, constrain: Callable) -> void:
+	if wrecked:
+		return
+	var start_yaw := hull.yaw
+	var planar_velocity := Vector2(velocity.x, velocity.y / SQUASH)
+	var speed := planar_velocity.dot(Vector2.UP.rotated(start_yaw))
+	var grip := clampf(terrain_lateral_grip, 0.0, 1.0)
+	var speed_fraction := clampf(absf(speed) / FORWARD_SPEED, 0.0, 1.0)
+	var max_rate := lerpf(PIVOT_TURN_RATE, MOVING_TURN_RATE, smoothstep(0.0, 1.0, speed_fraction))
+	var desired_rate := steering * max_rate * terrain_turn_scale * lerpf(0.59, 1.0, grip)
+	var turning_faster := absf(desired_rate) > absf(_turn_rate) and desired_rate * _turn_rate >= 0.0
+	var turn_response := TURN_ACCEL if turning_faster else TURN_BRAKE
+	_turn_rate = move_toward(_turn_rate, desired_rate, turn_response * delta)
+
+	var yaw_step := _turn_rate * delta
+	if yaw_step != 0.0:
+		set_hull_yaw(wrapf(start_yaw + yaw_step, -PI, PI))
+		# A side corner cannot swing through cover during a neutral-steer turn.
+		if test_move(global_transform, Vector2.ZERO, null, 0.01, true):
+			set_hull_yaw(start_yaw)
+			_turn_rate = 0.0
+			yaw_step = 0.0
+
+	var max_speed := REVERSE_SPEED if throttle < 0.0 else FORWARD_SPEED
+	var turn_load := clampf(absf(_turn_rate) / PIVOT_TURN_RATE, 0.0, 1.0)
+	var target_speed := throttle * max_speed * terrain_speed_scale * (1.0 - 0.18 * turn_load)
+	var drive_response := DRIVE_ACCEL
+	if is_zero_approx(throttle):
+		drive_response = COAST_BRAKE
+	elif speed * throttle < 0.0:
+		# Direction changes pass through a full stop before reverse engages.
+		drive_response = SERVICE_BRAKE
+		target_speed = 0.0
+	speed = move_toward(speed, target_speed, drive_response * terrain_accel_scale * delta)
+
+	var midway_yaw := start_yaw + yaw_step * 0.5
+	var across := Vector2.RIGHT.rotated(midway_yaw)
+	var slide := planar_velocity.dot(across) * (1.0 - grip)
+	lateral_slip_speed = absf(slide)
+	var motion := Vector2.UP.rotated(midway_yaw) * speed + across * slide
+	velocity = Vector2(motion.x, motion.y * SQUASH)
+	_move_with_tracks(start_yaw, constrain)
+
+
+func stop_drive() -> void:
+	velocity = Vector2.ZERO
+	_turn_rate = 0.0
+
+
+func engine_load() -> float:
+	var planar_speed := Vector2(velocity.x, velocity.y / SQUASH).length()
+	return clampf((planar_speed + absf(_turn_rate) * TREAD_HALF_WIDTH) / FORWARD_SPEED, 0.0, 1.0)
+
+
+func drive(direction: Vector2, speed: float, delta: float, constrain: Callable = Callable()) -> void:
+	var start_yaw := hull.yaw
 	if direction != Vector2.ZERO:
-		hull.yaw = rotate_toward(hull.yaw, yaw_for(direction), delta * 7.0 * terrain_turn_scale)
+		set_hull_yaw(rotate_toward(hull.yaw, yaw_for(direction), delta * 7.0 * terrain_turn_scale))
 	var target_vel := direction * speed * terrain_speed_scale
 	if terrain_lateral_grip >= 0.99:
 		# Crisp stock response on concrete so existing combat/dodge timings stay exact.
@@ -121,7 +201,22 @@ func drive(direction: Vector2, speed: float, delta: float) -> void:
 		var recombined := fwd * fwd_speed + rgt * lat_speed
 		velocity = Vector2(recombined.x, recombined.y * SQUASH)
 		velocity = velocity.limit_length(maxf(speed * terrain_speed_scale, 1.0) * 1.12)
+	_move_with_tracks(start_yaw, constrain)
+
+
+func _move_with_tracks(start_yaw: float, constrain: Callable) -> void:
+	var start := position
 	move_and_slide()
+	if constrain.is_valid():
+		position = constrain.call(position)
+	var yaw_change := angle_difference(start_yaw, hull.yaw)
+	var moved := position - start
+	var forward := Vector2.UP.rotated(start_yaw + yaw_change * 0.5)
+	var distance := Vector2(moved.x, moved.y / SQUASH).dot(forward)
+	var split := yaw_change * TREAD_HALF_WIDTH
+	var travel := Vector2(distance + split, distance - split)
+	var idlers := travel * (ROAD_WHEEL_RADIUS / IDLER_RADIUS)
+	hull.advance_running_gear(Vector4(travel.x, travel.y, idlers.x, idlers.y), ROAD_WHEEL_RADIUS, travel)
 
 
 func apply_terrain(sample: Dictionary, delta: float) -> void:
@@ -236,13 +331,13 @@ func gun_pivot() -> Vector2:
 
 
 func hit_center() -> Vector2:
-	return position - Vector2(0, 7)
+	return position - Vector2(0, HIT_HEIGHT)
 
 
 func set_gun_heading(heading: Vector2) -> void:
 	gun_heading = heading
 	turret.yaw = yaw_for(heading)
-	turret.position = -Vector2(0, GUN_HEIGHT - 3.0)
+	turret.position = -Vector2(0, GUN_MOUNT_HEIGHT)
 	barrel.yaw = turret.yaw
 	barrel.position = turret.position - _gun_axis(recoil)
 
@@ -261,7 +356,7 @@ func visual_muzzle() -> Vector2:
 
 
 func _local_muzzle() -> Vector2:
-	return barrel.position + _gun_axis(BARREL_REACH) - Vector2(0, 3.0)
+	return barrel.position + _gun_axis(BARREL_REACH) - Vector2(0, GUN_HEIGHT - GUN_MOUNT_HEIGHT)
 
 
 func kick() -> void:
@@ -412,7 +507,7 @@ func update_damage_skin(health: int, maximum: int) -> void:
 
 func wreck() -> void:
 	wrecked = true
-	velocity = Vector2.ZERO
+	stop_drive()
 	footprint.set_deferred(&"disabled", true)
 	hull.modulate = Color("#626775")
 	turret.modulate = Color("#4b505b")
@@ -425,7 +520,7 @@ func wreck() -> void:
 
 func restore() -> void:
 	wrecked = false
-	velocity = Vector2.ZERO
+	stop_drive()
 	hit_flash = 0.0
 	recoil = 0.0
 	rock_pose = Vector3.ZERO
@@ -457,6 +552,7 @@ func restore() -> void:
 	_target_pitch = 0.0
 	_target_roll = 0.0
 	_set_side_roll(0.0)
+	hull.set_running_gear_phase(Vector4.ZERO, Vector2.ZERO)
 	for part in [hull, turret, barrel]:
 		part.set_terrain_pose(0.0, 0.0, 0.0, 0.0, hull.yaw)
 	body_visual.transform = Transform2D.IDENTITY
@@ -468,14 +564,14 @@ func restore() -> void:
 	set_gun_heading(gun_heading)
 
 
-func _load_stack(node_name: String, path: String, shadow: bool) -> Stack:
+func _load_stack(node_name: String, asset_name: String, shadow: bool) -> Stack:
 	var part := Stack.new()
 	part.name = node_name
 	part.squash = SQUASH
-	part.spacing = 1.0
+	part.contact_half_width = TREAD_HALF_WIDTH
 	part.shadow = shadow
 	part.shadow_color = Color(0.035, 0.07, 0.10, 0.48)
-	part.height_shade = 0.18
-	var result := part.load_manifest(path)
-	assert(result == OK, "Could not load stack: %s" % path)
+	part.height_shade = 0.09
+	var result := part.load_vehicle(asset_name)
+	assert(result == OK, "Could not load vehicle stack: %s" % asset_name)
 	return part

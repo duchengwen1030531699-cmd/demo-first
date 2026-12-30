@@ -1,0 +1,13 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "Enemy Barrel",
+  "size": [
+    20,
+    196,
+    24
+  ],
+  "slices": 24,
+  "files": {
+    "slices": "enemy_barrel_slices.png"
+  }
+}

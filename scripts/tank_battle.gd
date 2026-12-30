@@ -5,12 +5,12 @@ const TruckActor = preload("res://scripts/truck_actor.gd")
 const WalkerActor = preload("res://scripts/walker_actor.gd")
 
 const PLAYER_HEALTH := 5
-const EXPLORATION_MODE := true
-const TRUCK_START := Vector2(-42.0, 42.0)
+const TRUCK_START := Vector2(-55.0, 56.0)
 const WALKER_START := Vector2(8.0, 42.0)
 
 enum Phase { READY, ACTIVE, VICTORY, DEFEAT }
 
+var exploration_mode := true
 var enemies: Array[Enemy] = []
 var truck: TruckActor
 var walker: WalkerActor
@@ -21,12 +21,17 @@ var player_health := PLAYER_HEALTH
 var enemy_shots := 0
 var damage_flash := 0.0
 var lost_cells := PackedFloat32Array()
-var _last_shooter_z := 5.5
+var _last_shooter_z := Tank.SHOT_HEIGHT
+
+
+func _ready() -> void:
+	exploration_mode = not OS.get_cmdline_user_args().has("--tank-battle")
+	super._ready()
 
 
 func _setup_opponents() -> void:
 	tank.collision_mask = 1 | 4
-	if EXPLORATION_MODE:
+	if exploration_mode:
 		enemies.clear()
 		_setup_exploration_actors()
 		return
@@ -82,7 +87,7 @@ func _setup_exploration_actors() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if EXPLORATION_MODE and event is InputEventKey and event.pressed and not event.echo:
+	if exploration_mode and event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_1:
 				_select_actor(0)
@@ -106,14 +111,14 @@ func _select_actor(idx: int) -> void:
 
 
 func _active_actor() -> Node2D:
-	if EXPLORATION_MODE and not actors.is_empty():
+	if exploration_mode and not actors.is_empty():
 		return actors[active_index]
 	return tank
 
 
 func _step_audio(delta: float) -> void:
-	if not EXPLORATION_MODE or active_index == 0:
-		feedback.step_engine(delta, tank.velocity.length() / 51.0, not tank.wrecked)
+	if not exploration_mode or active_index == 0:
+		feedback.step_engine(delta, tank.engine_load(), not tank.wrecked)
 	elif active_index == 1 and truck != null:
 		feedback.step_engine(delta, truck.velocity.length() / TruckActor.BASE_SPEED * 0.72, true)
 	else:
@@ -122,45 +127,45 @@ func _step_audio(delta: float) -> void:
 
 
 func _view_field() -> Rect2:
-	if EXPLORATION_MODE:
+	if exploration_mode:
 		return Rect2(0, 0, 384, 216)
 	return super._view_field()
 
 
 func _camera_deadzone() -> Rect2:
-	if EXPLORATION_MODE:
+	if exploration_mode:
 		return Rect2(132, 70, 120, 76)
 	return super._camera_deadzone()
 
 
 func _drive(delta: float) -> void:
-	var movement := Input.get_vector(&"drive_left", &"drive_right", &"drive_up", &"drive_down")
 	var actor := _active_actor()
+	if actor == truck:
+		var controls := TruckActor.drive_input()
+		truck.drive(controls.y, controls.x, TruckActor.BASE_SPEED, delta, _constrain_to_yard)
+		return
 	if actor == walker:
+		var movement := Input.get_vector(&"drive_left", &"drive_right", &"drive_up", &"drive_down")
 		var sprint := Input.is_key_pressed(KEY_SHIFT)
 		walker.drive(movement, WalkerActor.RUN_SPEED if sprint else WalkerActor.BASE_SPEED, delta, sprint)
-	elif actor == truck:
-		truck.drive(movement, TruckActor.BASE_SPEED, delta)
+		walker.position = _constrain_to_yard(walker.position)
 	else:
-		actor.call("drive", movement, 51.0, delta)
-	var bounds := terrain.playable_bounds()
-	var bounded := _world_at(actor.position).clamp(bounds.position, bounds.end)
-	actor.position = _project(bounded)
+		super._drive(delta)
 
 
 func _reset_objectives() -> void:
-	phase = Phase.ACTIVE if EXPLORATION_MODE else Phase.READY
+	phase = Phase.ACTIVE if exploration_mode else Phase.READY
 	player_health = PLAYER_HEALTH
 	enemy_shots = 0
 	damage_flash = 0.0
 	lost_cells.resize(PLAYER_HEALTH)
 	lost_cells.fill(0.0)
-	if EXPLORATION_MODE or enemies.is_empty():
+	if exploration_mode or enemies.is_empty():
 		active_index = 0
 		if truck != null:
 			truck.position = _project(TRUCK_START)
 			truck.restore()
-			truck.stack.yaw = truck.yaw_for(Vector2(1.0, -0.5))
+			truck.set_yaw(truck.yaw_for(Vector2(1.0, -0.5)))
 		if walker != null:
 			walker.position = _project(WALKER_START)
 			walker.restore()
@@ -186,7 +191,7 @@ func _can_drive() -> bool:
 
 
 func _can_fire() -> bool:
-	if EXPLORATION_MODE:
+	if exploration_mode:
 		return phase == Phase.ACTIVE and active_index == 0
 	return phase == Phase.ACTIVE
 
@@ -195,17 +200,23 @@ func _advance_match(delta: float) -> void:
 	damage_flash = maxf(0.0, damage_flash - delta)
 	for cell in lost_cells.size():
 		lost_cells[cell] = maxf(0.0, lost_cells[cell] - delta)
-	if EXPLORATION_MODE:
+	if exploration_mode:
 		# Gently coast inactive vehicles/actors to rest & keep their terrain synced.
 		for actor in actors:
 			if actor == tank:
 				if active_index != 0:
-					tank.velocity = tank.velocity.move_toward(Vector2.ZERO, delta * 95.0)
+					tank.drive_tracks(0.0, 0.0, delta, _constrain_to_yard)
 				continue
 			if actor != _active_actor():
-				actor.call("drive", Vector2.ZERO, 0.0, delta)
-			var yaw_val: float = actor.get("stack").yaw if actor == truck else 0.0
-			actor.call("apply_terrain", terrain.sample_tank(_world_at(actor.position), yaw_val), delta)
+				if actor == truck:
+					truck.drive(0.0, 0.0, TruckActor.BASE_SPEED, delta, _constrain_to_yard)
+				else:
+					walker.drive(Vector2.ZERO, 0.0, delta)
+			var world_pos := _world_at(actor.position)
+			if actor == truck:
+				truck.apply_terrain(terrain.sample_tank(world_pos, truck.stack.yaw, TruckActor.TERRAIN_CONTACT), delta)
+			else:
+				walker.apply_terrain(terrain.sample_tank(world_pos, 0.0), delta)
 			actor.call("step_visuals", delta)
 		return
 	if phase != Phase.ACTIVE:
@@ -213,7 +224,7 @@ func _advance_match(delta: float) -> void:
 			enemy.step_visuals(delta)
 		return
 	for enemy in enemies:
-		enemy.apply_terrain(terrain.sample_tank(_world_at(enemy.position), enemy.hull.yaw), delta)
+		enemy.apply_terrain(terrain.sample_tank(_world_at(enemy.position), enemy.hull.yaw, Tank.TERRAIN_CONTACT), delta)
 		enemy.step_ai(delta, tank.hit_center())
 		if phase != Phase.ACTIVE:
 			break
@@ -229,7 +240,7 @@ func _on_enemy_fire(shooter: Enemy, heading: Vector2) -> void:
 	_play_muzzle(visible_muzzle, heading, 0.40)
 	feedback.play_cue(&"cannon", -13.0, 0.96)
 	enemy_shots += 1
-	_last_shooter_z = shooter.terrain_elevation + 5.5
+	_last_shooter_z = shooter.terrain_elevation + Tank.SHOT_HEIGHT
 	_resolve_shot(origin, heading, visible_muzzle if origin == muzzle else origin, true)
 
 
@@ -243,7 +254,7 @@ func _resolve_shot(origin: Vector2, direction: Vector2, flight_start: Vector2,
 	if hostile:
 		var shooter_z := _last_shooter_z
 		var player_hit := _sweep_hit(origin, endpoint, tank.hit_center(), Tank.HIT_RADIUS)
-		var target_z := tank.terrain_elevation + 5.5
+		var target_z := tank.terrain_elevation + Tank.SHOT_HEIGHT
 		var cover := terrain.raycast_cover(origin_world, shooter_z,
 			_world_at(origin.lerp(endpoint, player_hit)) if player_hit >= 0.0 else end_world, target_z)
 		if bool(cover["hit"]) and (player_hit < 0.0 or float(cover["fraction"]) < 1.0):
@@ -257,7 +268,7 @@ func _resolve_shot(origin: Vector2, direction: Vector2, flight_start: Vector2,
 			_play_shell(flight_start, _miss_endpoint(origin, direction))
 		return
 
-	var p_shooter_z := tank.terrain_elevation + 5.5
+	var p_shooter_z := tank.terrain_elevation + Tank.SHOT_HEIGHT
 	var nearest := 2.0
 	var victim: Enemy
 	for enemy in enemies:
@@ -269,7 +280,7 @@ func _resolve_shot(origin: Vector2, direction: Vector2, flight_start: Vector2,
 			victim = enemy
 
 	var hit_point := origin.lerp(endpoint, nearest) if victim != null else endpoint
-	var end_z := victim.terrain_elevation + 5.5 if victim != null else p_shooter_z
+	var end_z := victim.terrain_elevation + Tank.SHOT_HEIGHT if victim != null else p_shooter_z
 	var p_cover := terrain.raycast_cover(origin_world, p_shooter_z, _world_at(hit_point), end_z)
 	if bool(p_cover["hit"]):
 		var block_screen := _project(p_cover["world_pos"]) - Vector2(0.0, float(p_cover["height"]) * 0.55)
@@ -306,7 +317,7 @@ func _active_tanks() -> Array:
 
 func _minimap_allies() -> Array[Vector2]:
 	var pts: Array[Vector2] = []
-	if not EXPLORATION_MODE:
+	if not exploration_mode:
 		return pts
 	var current := _active_actor()
 	for actor in actors:
@@ -341,7 +352,7 @@ func _damage_enemy(enemy: Enemy, point: Vector2, direction: Vector2, delay: floa
 
 func _finish(result: Phase) -> void:
 	phase = result
-	tank.velocity = Vector2.ZERO
+	tank.stop_drive()
 	reload_left = 0.0
 	reload_mechanism_pending = false
 	for enemy in enemies:
@@ -350,11 +361,11 @@ func _finish(result: Phase) -> void:
 
 
 func _mode_caption() -> String:
-	return "Free exploration" if EXPLORATION_MODE else "Tank skirmish"
+	return "Free exploration" if exploration_mode else "Tank skirmish"
 
 
 func _draw_status() -> void:
-	if EXPLORATION_MODE:
+	if exploration_mode:
 		if active_index == 0 and reload_left > 0.0:
 			var fill := 122.0 * (1.0 - reload_left / RELOAD_TIME)
 			hud.draw_rect(Rect2(138, 30, 122, 2), Color("#34494e"))
@@ -364,7 +375,7 @@ func _draw_status() -> void:
 
 
 func _draw_score() -> void:
-	if EXPLORATION_MODE:
+	if exploration_mode:
 		var actor := _active_actor()
 		var wp := _world_at(actor.position)
 		var elev: float = float(actor.get("terrain_elevation"))
@@ -398,7 +409,7 @@ func _draw_score() -> void:
 
 
 func _draw_hud() -> void:
-	if not EXPLORATION_MODE:
+	if not exploration_mode:
 		super._draw_hud()
 		return
 	var panel_bg := Color(INK.r, INK.g, INK.b, 0.72)
@@ -432,7 +443,10 @@ func _draw_hud() -> void:
 	# Bottom-left: compact single-line translucent key hint.
 	hud.draw_rect(Rect2(6, 197, 272, 14), panel_bg)
 	hud.draw_rect(Rect2(6, 197, 272, 14), border, false, 1.0)
-	hud.draw_string(font, Vector2(11, 207), "WASD Move  Shift Run  1-3 Switch  F4 Studio  F Reset",
+	var controls := "W/S Drive   A/D Steer   1-3 Switch   F4 Studio   F Reset"
+	if actor == walker:
+		controls = "WASD Move  Shift Run  1-3 Switch  F4 Studio  F Reset"
+	hud.draw_string(font, Vector2(11, 207), controls,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 8, PAPER)
 	# Bottom-right: compact translucent minimap.
 	_draw_minimap(Rect2(304, 154, 74, 56), 0.72)
@@ -441,17 +455,11 @@ func _draw_hud() -> void:
 func _draw_controls() -> void:
 	hud.draw_rect(Rect2(0, 192, 384, 24), INK)
 	hud.draw_line(Vector2(0, 191), Vector2(384, 191), Color("#3a5056"))
-	if EXPLORATION_MODE:
-		_key_label(10, "WASD", "Move")
-		_key_label(88, "1-3/Q", "Switch")
-		_key_label(182, "LMB", "Fire")
-		_key_label(252, "F", "Reset")
-		_key_label(318, "F2", "Range")
-		return
-	_key_label(12, "WASD", "Drive")
-	_key_label(106, "LMB", "Fire")
-	_key_label(201, "F", "Restart")
-	_key_label(291, "F2", "Range")
+	_key_label(12, "W/S", "Drive")
+	_key_label(80, "A/D", "Turn")
+	_key_label(148, "LMB", "Fire")
+	_key_label(225, "F", "Restart")
+	_key_label(296, "F2", "Range")
 
 
 func _draw_result() -> void:

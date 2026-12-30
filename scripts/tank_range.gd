@@ -20,6 +20,7 @@ const RELOAD_TIME := 1.55
 const RELOAD_SOUND_DELAY := 0.24
 const SHOT_REACH := 425.0
 const VISUAL_SHELL_SPEED := 1250.0
+const SHELL_SCALE := 0.33
 const VIEW_FIELD := Rect2(0, 38, 384, 154)
 const CAMERA_DEADZONE := Rect2(116, 68, 152, 80)
 
@@ -242,13 +243,13 @@ func _update_cursor(point: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	if _can_drive():
 		_drive(delta)
-	tank.apply_terrain(terrain.sample_tank(_world_at(tank.position), tank.hull.yaw), delta)
+	tank.apply_terrain(terrain.sample_tank(_world_at(tank.position), tank.hull.yaw, Tank.TERRAIN_CONTACT), delta)
 	tank.step_visuals(delta)
 	_step_reload(delta)
 	if not tank.wrecked:
 		tank.set_gun_heading(_heading())
 	_advance_match(delta)
-	vegetation.step_interaction(_active_tanks(), delta, camera_pan + Vector2(192.0, 108.0))
+	vegetation.step_interaction(_active_tanks(), delta)
 	water_zone.sync_reflections(_world_at)
 	_step_camera(delta)
 	_step_audio(delta)
@@ -264,7 +265,7 @@ func _active_actor() -> Node2D:
 
 
 func _step_audio(delta: float) -> void:
-	feedback.step_engine(delta, tank.velocity.length() / 51.0, not tank.wrecked)
+	feedback.step_engine(delta, tank.engine_load(), not tank.wrecked)
 
 
 func _step_camera(delta: float) -> void:
@@ -307,11 +308,14 @@ func _advance_match(_delta: float) -> void:
 
 
 func _drive(delta: float) -> void:
-	var movement := Input.get_vector(&"drive_left", &"drive_right", &"drive_up", &"drive_down")
-	tank.drive(movement, 51.0, delta)
+	var throttle := Input.get_axis(&"drive_down", &"drive_up")
+	var steering := Input.get_axis(&"drive_left", &"drive_right")
+	tank.drive_tracks(throttle, steering, delta, _constrain_to_yard)
+
+
+func _constrain_to_yard(point: Vector2) -> Vector2:
 	var bounds := terrain.playable_bounds()
-	var bounded := _world_at(tank.position).clamp(bounds.position, bounds.end)
-	tank.position = _project(bounded)
+	return _project(_world_at(point).clamp(bounds.position, bounds.end))
 
 
 func _heading() -> Vector2:
@@ -382,8 +386,10 @@ func _on_tread_landed(point: Vector2, strength: float) -> void:
 
 
 func _on_water_rippled(point: Vector2, speed_ratio: float, splash: bool) -> void:
-	var ripple_scale := lerpf(0.42, 0.62, speed_ratio)
 	var target_ripples := water_zone.ripples_for(_world_at(point))
+	if target_ripples == null:
+		return
+	var ripple_scale := lerpf(0.42, 0.62, speed_ratio)
 	var ripple := water_ripple_fx.emit_at(target_ripples, point, ripple_scale)
 	ripple.name = "WaterRipple"
 	ripple.modulate.a = lerpf(0.62, 0.90, speed_ratio)
@@ -422,6 +428,7 @@ func _play_shell(origin: Vector2, destination: Vector2) -> float:
 	var flight_time := clampf(distance / VISUAL_SHELL_SPEED, 0.035, 0.13)
 	var shell := Sprite2D.new()
 	shell.texture = SHELL_TEXTURE
+	shell.scale = Vector2.ONE * SHELL_SCALE
 	shell.centered = false
 	# The pointed nose leads the sprite and meets the exact contact point.
 	shell.offset = Vector2(1 - SHELL_TEXTURE.get_width(), -floorf(SHELL_TEXTURE.get_height() * 0.5))
@@ -467,7 +474,7 @@ func _resolve_shot(origin: Vector2, direction: Vector2, flight_start: Vector2,
 	var endpoint := origin + direction * SHOT_REACH
 	var origin_world := _world_at(origin)
 	var end_world := _world_at(endpoint)
-	var shooter_z := tank.terrain_elevation + 5.5
+	var shooter_z := tank.terrain_elevation + Tank.SHOT_HEIGHT
 	var cover := terrain.raycast_cover(origin_world, shooter_z, end_world, shooter_z)
 
 	var nearest := 2.0
@@ -511,7 +518,7 @@ func _register_hit(target: Target, point: Vector2, direction: Vector2, delay: fl
 func _reset_range() -> void:
 	tank.position = _project(START)
 	tank.restore()
-	hull.yaw = tank.yaw_for(Vector2(1, -0.5))
+	tank.set_hull_yaw(tank.yaw_for(Vector2(1, -0.5)))
 	reload_left = 0.0
 	reload_notice = 0.0
 	reload_mechanism_pending = false
@@ -593,11 +600,11 @@ func _draw_minimap(custom_rect: Rect2 = Rect2(298, 130, 78, 56), alpha: float = 
 		var ztype := str(zone.get("type", ""))
 		var zcol := Color("#556664")
 		match ztype:
-			"grass": zcol = Color("#4c7a4d", 0.72)
-			"snow": zcol = Color("#cfe2ea", 0.72)
-			"ice": zcol = Color("#7ec4db", 0.78)
-			"water": zcol = Color("#285c70", 0.85)
-			"slope": zcol = Color("#8f966a", 0.82)
+			"grass": zcol = Color("#7e7061", 0.72)
+			"snow": zcol = Color("#b3bfc0", 0.72)
+			"ice": zcol = Color("#88a9b4", 0.78)
+			"water": zcol = Color("#3d636c", 0.85)
+			"slope": zcol = Color("#958473", 0.82)
 			"crater": zcol = Color("#3a322a", 0.85)
 			"rough": zcol = Color("#635645", 0.78)
 		if zone.has("rect"):
@@ -687,10 +694,11 @@ func _draw_score() -> void:
 func _draw_controls() -> void:
 	hud.draw_rect(Rect2(0, 192, 384, 24), INK)
 	hud.draw_line(Vector2(0, 191), Vector2(384, 191), Color("#3a5056"))
-	_key_label(12, "WASD", "Drive")
-	_key_label(106, "LMB", "Fire")
-	_key_label(201, "F", "Reset")
-	_key_label(291, "F2", "Delivery")
+	_key_label(12, "W/S", "Drive")
+	_key_label(80, "A/D", "Turn")
+	_key_label(148, "LMB", "Fire")
+	_key_label(225, "F", "Reset")
+	_key_label(293, "F2", "Delivery")
 
 
 func _draw_result() -> void:

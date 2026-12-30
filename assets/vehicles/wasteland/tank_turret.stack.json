@@ -1,0 +1,13 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "Tank Turret",
+  "size": [
+    76,
+    80,
+    26
+  ],
+  "slices": 26,
+  "files": {
+    "slices": "tank_turret_slices.png"
+  }
+}

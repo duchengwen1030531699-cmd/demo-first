@@ -1,6 +1,7 @@
 extends Node2D
 
-const TruckStack = preload("res://addons/ply2d/SpriteStack2D.gd")
+const TruckStack = preload("res://scripts/tank_stack.gd")
+const TruckActor = preload("res://scripts/truck_actor.gd")
 const EffectAtlas = preload("res://scripts/effect_atlas.gd")
 const WALK_SHEET = preload("res://assets/nb3/walk.png")
 const WALL_TEXTURE = preload("res://assets/wall.png")
@@ -23,8 +24,8 @@ const TEAL := Color("#8bcebc")
 @onready var street: Node2D = $Street
 @onready var hud_layer: CanvasLayer = $HUD
 
-var truck: CharacterBody2D
-var stack: SpriteStack2D
+var truck: TruckActor
+var stack: TruckStack
 var walker: Node2D
 var walker_sprite: Sprite2D
 var hud := Node2D.new()
@@ -119,32 +120,16 @@ func _build_walker() -> void:
 
 
 func _build_truck() -> void:
-	truck = CharacterBody2D.new()
+	truck = TruckActor.new()
 	truck.name = "DeliveryTruck"
-	truck.motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
-	truck.collision_layer = 2
-	truck.collision_mask = 1
-	var collision := CollisionShape2D.new()
-	var footprint := RectangleShape2D.new()
-	footprint.size = Vector2(17, 9)
-	collision.shape = footprint
-	truck.add_child(collision)
-	stack = TruckStack.new()
-	stack.name = "SpriteStack2D"
-	stack.squash = SQUASH
-	stack.spacing = 1.0
-	stack.height_shade = 0.15
-	stack.shadow_color = Color(0.035, 0.07, 0.10, 0.40)
-	var result := stack.load_manifest("res://assets/truck.stack.json")
-	assert(result == OK, "The ply2d manifest could not be loaded")
-	truck.add_child(stack)
 	street.add_child(truck)
+	stack = truck.stack
 
 
 func _reset() -> void:
 	truck.position = project(SPAWN)
-	truck.velocity = Vector2.ZERO
-	stack.yaw = Vector2(1, -1).angle() + PI / 2
+	truck.restore()
+	truck.set_yaw(truck.yaw_for(Vector2(1.0, -0.5)))
 	walker.position = project(WALK_ROUTE[0])
 	walker_sprite.frame = 0
 	walk_target = 1
@@ -188,12 +173,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	elapsed += delta
 	_step_walker(delta)
-	var direction := Input.get_vector(&"drive_left", &"drive_right", &"drive_up", &"drive_down")
-	if direction.length_squared() > 0.0:
+	var controls := TruckActor.drive_input()
+	if controls.length_squared() > 0.0:
 		auto_drive = false
 	elif auto_drive and stop_index < STOPS.size():
-		direction = truck.position.direction_to(project(STOPS[stop_index]))
-	_step_truck(direction, delta)
+		controls = _auto_controls(project(STOPS[stop_index]))
+	_step_truck(controls, delta)
 	_check_stop()
 	markers.queue_redraw()
 	hud.queue_redraw()
@@ -215,17 +200,26 @@ func _step_walker(delta: float) -> void:
 		crossing_ahead = crossing_ahead or ground_point.y > 12.0
 
 
-func _step_truck(direction: Vector2, delta: float) -> void:
-	if direction != Vector2.ZERO:
-		var uncompressed := Vector2(direction.x, direction.y / SQUASH)
-		stack.yaw = rotate_toward(stack.yaw, uncompressed.angle() + PI / 2, delta * 9.0)
+func _auto_controls(target: Vector2) -> Vector2:
+	var heading := truck.position.direction_to(target)
+	var error := angle_difference(stack.yaw, truck.yaw_for(heading))
+	var drive_sign := 1.0
+	if absf(error) > PI * 0.60:
+		drive_sign = -1.0
+		error = wrapf(error + PI, -PI, PI)
+	var steer := clampf(error * 2.2, -1.0, 1.0) * drive_sign
+	var throttle := lerpf(0.67, 1.0, maxf(0.0, cos(error)))
+	return Vector2(steer, throttle * drive_sign)
 
-	truck.velocity = truck.velocity.move_toward(direction * 57.0, 260.0 * delta)
+
+func _constrain_to_street(point: Vector2) -> Vector2:
+	return project(_ground_at(point).clamp(Vector2(-72, -56), Vector2(72, 56)))
+
+
+func _step_truck(controls: Vector2, delta: float) -> void:
 	var before := truck.position
-	if truck.move_and_slide():
+	if truck.drive(controls.y, controls.x, 61.0, delta, _constrain_to_street):
 		collision_count += 1
-	var limits := _ground_at(truck.position).clamp(Vector2(-72, -56), Vector2(72, 56))
-	truck.position = project(limits)
 
 	trail_cooldown -= delta
 	if smoke_enabled and trail_cooldown <= 0.0 and before.distance_to(truck.position) > 16.0 * delta:
@@ -236,7 +230,7 @@ func _step_truck(direction: Vector2, delta: float) -> void:
 
 
 func _tail_position() -> Vector2:
-	var rear := Vector2(0, 13).rotated(stack.yaw)
+	var rear := Vector2(0, TruckActor.TAIL_REACH).rotated(stack.yaw)
 	return truck.position + Vector2(rear.x, rear.y * SQUASH)
 
 
@@ -299,11 +293,12 @@ func _draw_hud() -> void:
 
 	hud.draw_rect(Rect2(0, 216, 384, 24), INK)
 	hud.draw_line(Vector2(0, 215), Vector2(384, 215), Color("#394e54"))
-	_key_label(12, "WASD", "Drive")
-	_key_label(90, "SPACE", "Auto")
-	_key_label(175, "TAB", "Guides")
-	_key_label(258, "F", "FX")
-	_key_label(316, "R", "Reset")
+	_key_label(12, "W/S", "Drive")
+	_key_label(77, "A/D", "Steer")
+	_key_label(141, "SPACE", "Auto")
+	_key_label(228, "TAB", "Guides")
+	_key_label(303, "F", "FX")
+	_key_label(338, "R", "Reset")
 	if show_guides:
 		hud.draw_circle(truck.position.round(), 2, AMBER)
 		hud.draw_circle(_tail_position().round(), 2, Color("#f68983"))

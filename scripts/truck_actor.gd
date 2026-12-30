@@ -1,7 +1,7 @@
 class_name TruckActor
 extends CharacterBody2D
 
-# Controllable wheeled delivery truck reused from main.tscn (`assets/truck.stack.json`).
+# Controllable wheeled pickup. Its ply2d art is shared with the delivery scene.
 # Uses TankStack so it inherits full 3D terrain pitch, roll, elevation, and water
 # reflections, tuned with lighter suspension, faster road speed, deeper snow/water
 # drag, and stronger ice drifting than the tracked tank.
@@ -11,8 +11,18 @@ signal surface_fx_emitted(effect_id: StringName, point: Vector2, strength: float
 
 const Stack = preload("res://scripts/tank_stack.gd")
 const SQUASH := 0.5
+const FOOTPRINT_HALF_SIZE := Vector2(11.75, 25.2)
+const TERRAIN_CONTACT := Vector2(10.2, 17.3) * 0.707107
+const TAIL_REACH := 26.4
 const BASE_SPEED := 66.0
-const TURN_RATE := 9.0
+const WHEELBASE := 34.25
+const REAR_AXLE_OFFSET := 17.78
+const WHEEL_HALF_TRACK := 10.2
+const WHEEL_RADIUS := 4.8
+const STEERING_RATE := 4.0
+const LOW_SPEED_STEER := 0.92
+const HIGH_SPEED_STEER := 0.50
+const REVERSE_SPEED_SCALE := 0.48
 const ROCK_FREQUENCY := 25.0
 const ROCK_DAMPING := 7.2
 const MAX_TERRAIN_PITCH := 0.40
@@ -21,6 +31,7 @@ const MAX_TERRAIN_ROLL := 0.36
 var body_visual := Node2D.new()
 var stack: Stack
 var hull: Stack  # Alias for parity with Tank / WaterZone helpers.
+var _ground_shape := ConvexPolygonShape2D.new()
 var current_surface: StringName = &"flat"
 var terrain_elevation := 0.0
 var terrain_pitch := 0.0
@@ -33,6 +44,7 @@ var terrain_accel_scale := 1.0
 var terrain_turn_scale := 1.0
 var terrain_lateral_grip := 1.0
 var lateral_slip_speed := 0.0
+var steering_angle := 0.0
 
 var rock_pose := Vector3.ZERO
 var rock_velocity := Vector3.ZERO
@@ -42,6 +54,7 @@ var _ripple_cooldown := 0.0
 var _surface_fx_cooldown := 0.0
 var _was_in_water := false
 var _prev_target_pitch := 0.0
+var _yaw_rate := 0.0
 
 
 func _ready() -> void:
@@ -49,54 +62,106 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 	var col := CollisionShape2D.new()
-	var shape := RectangleShape2D.new()
-	shape.size = Vector2(17, 9)
-	col.shape = shape
+	col.shape = _ground_shape
 	add_child(col)
 
 	body_visual.name = "BodyVisual"
 	add_child(body_visual)
 
-	stack = Stack.new()
+	stack = build_stack()
 	stack.name = "TruckStack"
-	stack.squash = SQUASH
-	stack.spacing = 1.0
-	stack.height_shade = 0.15
-	stack.shadow = true
-	stack.shadow_color = Color(0.035, 0.07, 0.10, 0.42)
-	var err := stack.load_manifest("res://assets/truck.stack.json")
-	assert(err == OK, "Could not load truck stack manifest")
 	body_visual.add_child(stack)
 	hull = stack
+	set_yaw(stack.yaw)
+
+
+static func build_stack() -> Stack:
+	var visual := Stack.new()
+	visual.squash = SQUASH
+	visual.height_shade = 0.09
+	visual.shadow_color = Color(0.035, 0.07, 0.10, 0.42)
+	var err := visual.load_vehicle("truck")
+	assert(err == OK, "Could not load the pickup stack manifest")
+	err = visual.load_front_wheels(WHEEL_HALF_TRACK, REAR_AXLE_OFFSET - WHEELBASE, roundi(2.0 * WHEEL_RADIUS / Stack.VOXEL_SIZE))
+	assert(err == OK, "Could not load the pickup's steering wheel slices")
+	visual.load_running_gear("truck")
+	return visual
+
+
+static func drive_input() -> Vector2:
+	return Vector2(Input.get_axis(&"drive_left", &"drive_right"),
+		Input.get_axis(&"drive_down", &"drive_up"))
+
+
+func set_yaw(angle: float) -> void:
+	stack.yaw = angle
+	stack.sync_ground_footprint(_ground_shape, FOOTPRINT_HALF_SIZE)
 
 
 func yaw_for(direction: Vector2) -> float:
 	return Vector2(direction.x, direction.y / SQUASH).angle() + PI / 2
 
 
-func drive(direction: Vector2, speed: float, delta: float) -> void:
-	if direction != Vector2.ZERO:
-		stack.yaw = rotate_toward(stack.yaw, yaw_for(direction), delta * TURN_RATE * terrain_turn_scale)
-	var target_vel := direction * speed * terrain_speed_scale
-	if terrain_lateral_grip >= 0.99:
-		velocity = velocity.move_toward(target_vel, delta * 260.0 * terrain_accel_scale)
-		lateral_slip_speed = 0.0
-	else:
-		# Orthonormal un-squashed lateral-friction decomposition (no diagonal blowup).
-		var accel := (240.0 if direction != Vector2.ZERO else 160.0) * terrain_accel_scale
-		velocity = velocity.move_toward(target_vel, delta * accel)
-		var fwd := Vector2.UP.rotated(stack.yaw)
-		var rgt := Vector2.RIGHT.rotated(stack.yaw)
-		var unsq := Vector2(velocity.x, velocity.y / SQUASH)
-		var fwd_speed := unsq.dot(fwd)
-		var lat_speed := unsq.dot(rgt)
-		var damp := exp(-lerpf(1.7, 22.0, clampf(terrain_lateral_grip, 0.0, 1.0)) * delta)
-		lat_speed *= damp
-		lateral_slip_speed = absf(lat_speed) * 0.78
-		var recombined := fwd * fwd_speed + rgt * lat_speed
-		velocity = Vector2(recombined.x, recombined.y * SQUASH)
-		velocity = velocity.limit_length(maxf(speed * terrain_speed_scale, 1.0) * 1.15)
-	move_and_slide()
+func drive(throttle: float, steer: float, speed_limit: float, delta: float,
+		constrain: Callable = Callable()) -> bool:
+	var old_yaw := stack.yaw
+	var forward := Vector2.UP.rotated(old_yaw)
+	var right := Vector2.RIGHT.rotated(old_yaw)
+	# Integrate in the uncompressed ground plane. The bicycle model's origin is
+	# the rear axle, while the actor's position is at the center of the body.
+	var planar_velocity := Vector2(velocity.x, velocity.y / SQUASH)
+	var signed_speed := planar_velocity.dot(forward)
+	var limit_scale := smoothstep(21.0, BASE_SPEED, absf(signed_speed))
+	var max_steer := lerpf(LOW_SPEED_STEER, HIGH_SPEED_STEER, limit_scale)
+	steering_angle = move_toward(steering_angle, steer * max_steer, STEERING_RATE * delta)
+	var tangent := tan(steering_angle)
+	var steering_split := tangent * WHEEL_HALF_TRACK / WHEELBASE
+	stack.set_front_wheel_angles(Vector2(atan2(tangent, 1.0 + steering_split),
+		atan2(tangent, 1.0 - steering_split)))
+
+	var cap := speed_limit * terrain_speed_scale
+	var target_speed := throttle * cap * (REVERSE_SPEED_SCALE if throttle < 0.0 else 1.0)
+	var rate := 98.0 * terrain_accel_scale
+	if is_zero_approx(throttle):
+		rate = 73.0
+	elif target_speed * signed_speed < 0.0:
+		# Opposite input brakes to a stop before it picks up speed in reverse.
+		target_speed = 0.0
+		rate = 170.0 * terrain_accel_scale
+	signed_speed = move_toward(signed_speed, target_speed, rate * delta)
+	var travel := signed_speed * delta
+
+	var grip := clampf(terrain_lateral_grip, 0.0, 1.0)
+	var turn := travel * tangent * terrain_turn_scale * lerpf(0.40, 1.0, grip) / WHEELBASE
+	var midway := forward.rotated(turn * 0.5)
+	var slip := (planar_velocity.dot(right) - _yaw_rate * REAR_AXLE_OFFSET) * (1.0 - grip)
+	slip *= exp(-lerpf(1.6, 12.0, grip) * delta)
+	lateral_slip_speed = absf(slip)
+	var motion := midway * travel + (forward.rotated(turn) - forward) * REAR_AXLE_OFFSET
+	motion += right * slip * delta
+	velocity = Vector2(motion.x, motion.y * SQUASH) / delta
+	var start := position
+	var collided := move_and_slide()
+	if constrain.is_valid():
+		position = constrain.call(position)
+	var step := position - start
+	var actual_travel := Vector2(step.x, step.y / SQUASH).dot(midway)
+	var progress := clampf(actual_travel / travel, 0.0, 1.0) if absf(travel) > 0.001 else 0.0
+	turn *= progress
+	if not is_zero_approx(turn):
+		set_yaw(wrapf(old_yaw + turn, -PI, PI))
+		if collided and test_move(global_transform, Vector2.ZERO, null, 0.01, true):
+			set_yaw(old_yaw)
+			turn = 0.0
+	_yaw_rate = turn / delta
+
+	var split := turn * WHEEL_HALF_TRACK
+	var rear := Vector2(actual_travel + split, actual_travel - split)
+	var front_across := turn * WHEELBASE
+	var front := Vector2(Vector2(rear.x, front_across).length(), Vector2(rear.y, front_across).length())
+	front *= signf(actual_travel)
+	stack.advance_running_gear(Vector4(front.x, front.y, rear.x, rear.y), WHEEL_RADIUS)
+	return collided
 
 
 func apply_terrain(sample: Dictionary, delta: float) -> void:
@@ -171,7 +236,7 @@ func apply_terrain(sample: Dictionary, delta: float) -> void:
 		_ripple_cooldown = 0.22
 	elif in_water and _ripple_cooldown <= 0.0:
 		_ripple_cooldown = lerpf(0.80, 0.18, speed_ratio)
-		var rear := Vector2.DOWN.rotated(stack.yaw) * 5.0 * speed_ratio
+		var rear := Vector2.DOWN.rotated(stack.yaw) * 10.0 * speed_ratio
 		water_rippled.emit(position + Vector2(rear.x, rear.y * SQUASH), speed_ratio, speed_ratio > 0.72 and depth > 0.4)
 	_was_in_water = in_water
 
@@ -181,7 +246,7 @@ func apply_terrain(sample: Dictionary, delta: float) -> void:
 		var should_emit := (lateral_slip_speed > 5.0 or speed > 28.0) if fx_id == &"ice_skid" else (speed > 6.0)
 		if should_emit:
 			_surface_fx_cooldown = 0.12 if fx_id == &"ice_skid" else lerpf(0.30, 0.15, speed_ratio)
-			var rear_dir := Vector2.DOWN.rotated(stack.yaw) * 6.0
+			var rear_dir := Vector2.DOWN.rotated(stack.yaw) * 12.0
 			surface_fx_emitted.emit(fx_id, position + Vector2(rear_dir.x, rear_dir.y * SQUASH), clampf(speed_ratio, 0.35, 1.0))
 
 
@@ -208,6 +273,8 @@ func _add_rock(impulse: Vector3) -> void:
 
 func restore() -> void:
 	velocity = Vector2.ZERO
+	steering_angle = 0.0
+	_yaw_rate = 0.0
 	rock_pose = Vector3.ZERO
 	rock_velocity = Vector3.ZERO
 	current_surface = &"flat"
@@ -229,4 +296,6 @@ func restore() -> void:
 	_was_in_water = false
 	_prev_target_pitch = 0.0
 	body_visual.transform = Transform2D.IDENTITY
+	stack.set_running_gear_phase(Vector4.ZERO, Vector2.ZERO)
+	stack.set_front_wheel_angles(Vector2.ZERO)
 	stack.set_terrain_pose(0.0, 0.0, 0.0, 0.0, stack.yaw)

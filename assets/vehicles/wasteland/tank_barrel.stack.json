@@ -1,0 +1,13 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "Tank Barrel",
+  "size": [
+    20,
+    196,
+    24
+  ],
+  "slices": 24,
+  "files": {
+    "slices": "tank_barrel_slices.png"
+  }
+}

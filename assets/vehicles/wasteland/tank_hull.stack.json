@@ -1,0 +1,13 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "Tank Hull",
+  "size": [
+    104,
+    164,
+    36
+  ],
+  "slices": 36,
+  "files": {
+    "slices": "tank_hull_slices.png"
+  }
+}

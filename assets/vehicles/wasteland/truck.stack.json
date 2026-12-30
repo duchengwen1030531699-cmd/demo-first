@@ -1,0 +1,13 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "Truck",
+  "size": [
+    64,
+    142,
+    63
+  ],
+  "slices": 63,
+  "files": {
+    "slices": "truck_slices.png"
+  }
+}

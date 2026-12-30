@@ -24,7 +24,7 @@ func reset_patrol() -> void:
 	time_to_shot = first_shot_delay
 	waypoint = 1
 	restore()
-	hull.yaw = yaw_for(position.direction_to(patrol[waypoint]))
+	set_hull_yaw(yaw_for(position.direction_to(patrol[waypoint])))
 
 
 func step_ai(delta: float, player_center: Vector2) -> void:

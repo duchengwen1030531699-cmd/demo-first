@@ -85,14 +85,14 @@ def paint_range():
 
 
 ENEMY_ARMOR = {
-    "#263a40": "#46363c", "#335451": "#63443d", "#41645b": "#805445",
-    "#4d7568": "#9a674c", "#679081": "#b37b53", "#789e88": "#cf986b",
-    "#a5b49a": "#e4b181", "#50726c": "#936044", "#bfd0b0": "#efd5a0",
-    "#294048": "#45343c", "#3d5659": "#64453f", "#4d7069": "#805242",
-    "#658a79": "#9d6347", "#87a791": "#bd8159", "#a3b69d": "#d7a578",
-    "#c7c9a7": "#ebc296", "#466763": "#825745", "#587368": "#9a684d",
-    "#29373e": "#43363d", "#647e75": "#946b53", "#b1b8a0": "#d7aa83",
-    "#1f2f39": "#3b333a", "#3c5459": "#685040", "#84958a": "#b59677",
+    "#2e3935": "#46363c", "#424e44": "#63443d", "#525f4d": "#805445",
+    "#606f57": "#9a674c", "#728164": "#b37b53", "#859174": "#cf986b",
+    "#a3a789": "#e4b181", "#64705a": "#936044", "#b7ba9d": "#efd5a0",
+    "#303d39": "#45343c", "#424e47": "#64453f", "#566550": "#805242",
+    "#68785e": "#9d6347", "#889477": "#bd8159", "#9ea88b": "#d7a578",
+    "#b4b59a": "#ebc296", "#555f50": "#825745", "#626d5c": "#9a684d",
+    "#303933": "#43363d", "#667362": "#946b53", "#a6ac94": "#d7aa83",
+    "#252e2b": "#3b333a", "#44514a": "#685040", "#89917d": "#b59677",
 }
 
 
@@ -163,19 +163,21 @@ def paint_hull():
                     for y in range(5, 33, 3):
                         draw.line((x + 1, y, x + 5, y), fill="#3a474d")
         if h >= 2:
-            color = ("#263a40", "#335451", "#41645b", "#4d7568", "#679081", "#789e88")[h - 2]
+            color = ("#2e3935", "#424e44", "#525f4d", "#606f57", "#728164", "#859174")[h - 2]
             draw.polygon([(10, 3), (21, 3), (24, 8), (24, 32), (21, 35), (10, 35), (7, 32), (7, 8)], fill=color)
             if h in (4, 5, 6):
-                draw.line((9, 7, 22, 7), fill="#314e52")
+                draw.line((9, 7, 22, 7), fill="#424e45")
                 draw.point([(10, 5), (21, 5)], fill="#e9c895")
             if h == 7:
-                draw.line((10, 5, 21, 5), fill="#a5b49a")
-                draw.rounded_rectangle((10, 9, 21, 29), 2, fill="#50726c")
-                draw.rectangle((10, 30, 21, 33), fill="#293f45")
+                draw.line((10, 5, 21, 5), fill="#a3a789")
+                draw.rounded_rectangle((10, 9, 21, 29), 2, fill="#64705a")
+                draw.rectangle((10, 30, 21, 33), fill="#353e39")
                 for x in range(11, 22, 2):
-                    draw.line((x, 30, x, 32), fill="#74917d")
-                draw.line((8, 14, 8, 25), fill="#b2b48d")
-                draw.point([(23, 27), (23, 29)], fill="#e0a474")
+                    draw.line((x, 30, x, 32), fill="#81896e")
+                draw.line((8, 14, 8, 25), fill="#9b9b79")
+                draw.point([(23, 27), (23, 29)], fill="#c18d66")
+                draw.line((8, 18, 8, 20), fill="#514b3e")
+                draw.point([(13, 12), (19, 16), (20, 15), (12, 24)], fill="#575e4e")
         layers.append(image)
     for prefix, armor in [("tank", layers), ("enemy", enemy_layers(layers))]:
         write_stack(f"{prefix}_hull", armor)
@@ -188,14 +190,14 @@ def paint_turret():
     for h in range(6):
         image = Image.new("RGBA", (24, 54))
         draw = ImageDraw.Draw(image)
-        color = ("#294048", "#3d5659", "#4d7069", "#658a79", "#87a791", "#a3b69d")[h]
+        color = ("#303d39", "#424e47", "#566550", "#68785e", "#889477", "#9ea88b")[h]
         draw.polygon([(7, 20), (16, 20), (19, 24), (19, 32), (16, 35), (7, 35), (4, 32), (4, 24)], fill=color)
         if h == 5:
-            draw.line((7, 20, 16, 20), fill="#c7c9a7")
-            draw.rectangle((8, 25, 15, 30), fill="#466763")
-            draw.line((8, 24, 15, 24), fill="#bfd0b0")
+            draw.line((7, 20, 16, 20), fill="#b4b59a")
+            draw.rectangle((8, 25, 15, 30), fill="#555f50")
+            draw.line((8, 24, 15, 24), fill="#b7ba9d")
             draw.rectangle((10, 26, 12, 28), fill="#cabe89")
-            draw.line((8, 33, 15, 33), fill="#587368")
+            draw.line((8, 33, 15, 33), fill="#626d5c")
         layers.append(image)
     write_stack("tank_turret", layers)
     write_stack("enemy_turret", enemy_layers(layers))
@@ -207,10 +209,10 @@ def paint_barrel():
         image = Image.new("RGBA", (24, 54))
         draw = ImageDraw.Draw(image)
         if 2 <= h <= 4:
-            draw.rectangle((10, 4, 13, 24), fill=("#29373e", "#647e75", "#b1b8a0")[h - 2])
-            draw.rectangle((9, 3, 14, 7), fill=("#1f2f39", "#3c5459", "#84958a")[h - 2])
+            draw.rectangle((10, 4, 13, 24), fill=("#303933", "#667362", "#a6ac94")[h - 2])
+            draw.rectangle((9, 3, 14, 7), fill=("#252e2b", "#44514a", "#89917d")[h - 2])
             if h == 4:
-                draw.line((10, 3, 13, 3), fill="#c6c8ae")
+                draw.line((10, 3, 13, 3), fill="#adad92")
         layers.append(image)
     write_stack("tank_barrel", layers)
     write_stack("enemy_barrel", enemy_layers(layers))
