@@ -1,0 +1,24 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "ply_frost_01",
+  "size": [
+    38,
+    38,
+    42
+  ],
+  "slices": 42,
+  "files": {
+    "slices": "ply_frost_01_slices.png"
+  },
+  "meta": {
+    "trunk_top": 7,
+    "canopy_radius": 16.5,
+    "height_px": 48.3,
+    "kind": "tree",
+    "leaf_colors": [
+      "#d4e5f2",
+      "#b4cde0",
+      "#59807c"
+    ]
+  }
+}

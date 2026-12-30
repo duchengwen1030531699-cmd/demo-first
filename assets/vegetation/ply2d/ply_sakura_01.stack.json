@@ -1,0 +1,24 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "ply_sakura_01",
+  "size": [
+    62,
+    62,
+    40
+  ],
+  "slices": 40,
+  "files": {
+    "slices": "ply_sakura_01_slices.png"
+  },
+  "meta": {
+    "trunk_top": 14,
+    "canopy_radius": 27.3,
+    "height_px": 46.0,
+    "kind": "tree",
+    "leaf_colors": [
+      "#cc6f92",
+      "#f1a8c2",
+      "#ffe0eb"
+    ]
+  }
+}

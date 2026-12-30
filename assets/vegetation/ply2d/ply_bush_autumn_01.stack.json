@@ -1,0 +1,24 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "ply_bush_autumn_01",
+  "size": [
+    26,
+    26,
+    14
+  ],
+  "slices": 14,
+  "files": {
+    "slices": "ply_bush_autumn_01_slices.png"
+  },
+  "meta": {
+    "trunk_top": 2,
+    "canopy_radius": 11.5,
+    "height_px": 16.1,
+    "kind": "bush",
+    "leaf_colors": [
+      "#7d3324",
+      "#ba5f2d",
+      "#e39b44"
+    ]
+  }
+}

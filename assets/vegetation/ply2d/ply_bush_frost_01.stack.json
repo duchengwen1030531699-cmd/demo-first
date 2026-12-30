@@ -1,0 +1,24 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "ply_bush_frost_01",
+  "size": [
+    26,
+    26,
+    14
+  ],
+  "slices": 14,
+  "files": {
+    "slices": "ply_bush_frost_01_slices.png"
+  },
+  "meta": {
+    "trunk_top": 2,
+    "canopy_radius": 11.5,
+    "height_px": 16.1,
+    "kind": "bush",
+    "leaf_colors": [
+      "#d4e5f2",
+      "#b4cde0",
+      "#4a6f6e"
+    ]
+  }
+}

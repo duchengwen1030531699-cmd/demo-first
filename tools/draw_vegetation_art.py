@@ -738,7 +738,7 @@ def draw_bush_broadleaf():
     img.save(OUT / "bush_broadleaf.png")
 
 
-def draw_mossy_rock():
+def draw_mossy_rock(ash=False):
     img = Image.new("RGBA", (28, 20))
     px = img.load()
     d = ImageDraw.Draw(img)
@@ -759,6 +759,9 @@ def draw_mossy_rock():
                 mask.add((x, y))
     stone = (_hex("#1a2224"), _hex("#394447"), _hex("#576466"), _hex("#788685"), _hex("#98a6a1"))
     moss = (_hex("#3a5232"), _hex("#637d41"), _hex("#8fa34f"))
+    if ash:
+        stone = tuple(map(_hex, ("#292725", "#47423d", "#5e564e", "#786f62", "#988779")))
+        moss = tuple(map(_hex, ("#57504a", "#7d7368", "#a09482")))
     for x, y in mask:
         dx = (x - cx) / 10.0
         dy = (y - cy) / 6.2
@@ -769,7 +772,7 @@ def draw_mossy_rock():
         else:
             px[x, y] = stone[4] if val > 0.42 else (stone[3] if val > 0.12 else (stone[2] if val > -0.22 else stone[1]))
     _apply_outline(img, stone[0], mask)
-    img.save(OUT / "mossy_rock.png")
+    img.save(OUT / ("ash_rock.png" if ash else "mossy_rock.png"))
 
 
 def draw_grass_tuft():
@@ -853,6 +856,7 @@ def main() -> None:
     draw_bush_flower()
     draw_bush_broadleaf()
     draw_mossy_rock()
+    draw_mossy_rock(ash=True)
     draw_grass_tuft()
     draw_wildflower_tuft()
     draw_fern()

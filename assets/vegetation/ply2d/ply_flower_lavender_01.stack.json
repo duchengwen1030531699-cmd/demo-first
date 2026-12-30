@@ -1,0 +1,22 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "ply_flower_lavender_01",
+  "size": [
+    22,
+    22,
+    16
+  ],
+  "slices": 16,
+  "files": {
+    "slices": "ply_flower_lavender_01_slices.png"
+  },
+  "meta": {
+    "kind": "ground",
+    "canopy_radius": 8.0,
+    "trunk_top": 2,
+    "leaf_colors": [
+      "#896688",
+      "#a98caa"
+    ]
+  }
+}

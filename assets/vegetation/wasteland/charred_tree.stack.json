@@ -1,0 +1,25 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "Charred Tree",
+  "size": [
+    36,
+    36,
+    34
+  ],
+  "slices": 34,
+  "files": {
+    "slices": "charred_tree_slices.png"
+  },
+  "meta": {
+    "kind": "tree",
+    "canopy_radius": 15,
+    "shadow_radius": 8,
+    "slice_spacing": 1.0,
+    "wind_response": 0.24
+  },
+  "source": {
+    "author": "Pixor",
+    "url": "https://pixor.art/library/nature/dead-tree/",
+    "license": "CC0-1.0"
+  }
+}

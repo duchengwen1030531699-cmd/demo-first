@@ -1,0 +1,19 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "ply_ash_fern",
+  "size": [
+    22,
+    22,
+    16
+  ],
+  "slices": 16,
+  "files": {
+    "slices": "ply_ash_fern_slices.png"
+  },
+  "meta": {
+    "kind": "ground",
+    "canopy_radius": 8.0,
+    "trunk_top": 2,
+    "leaf_colors": []
+  }
+}

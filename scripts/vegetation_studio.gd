@@ -3,12 +3,13 @@ extends Node2D
 # High-Precision Vegetation Debug Studio (`res://vegetation_studio.tscn`, 640x360 16:9).
 # Dynamically sets `content_scale_size = Vector2i(640, 360)` on enter and restores
 # `Vector2i(384, 216)` on exit so `F4` back to `tank_battle.tscn` stays seamless.
-# Default specimen: `green_tree_01` (Pixel Play cherry remapped to woodland_green)
-# powered by our reusable `PixelPlayTree` 4-layer base component.
+# The first specimen compares the dead and charred trees used in the map.
 
 const SplineWindScript = preload("res://terrain_engine/spline_wind.gd")
 const RiggedTreeScript = preload("res://terrain_engine/rigged_tree.gd")
 const PixelPlayTreeScript = preload("res://terrain_engine/pixel_play_tree.gd")
+const PlyTreeScript = preload("res://terrain_engine/ply_tree.gd")
+const Vegetation = preload("res://terrain_engine/vegetation_system.gd")
 
 const VIEW_W := 640.0
 const VIEW_H := 360.0
@@ -24,6 +25,17 @@ const TEAL := Color("#7fd1be")
 const CYAN := Color("#7de2f5")
 
 const SPECIMENS := [
+	{"id": "wasteland", "label": "DEAD TREE & CHARRED TREE", "kind": "multi_ply", "scale": 2.25, "items": [
+		{"path": Vegetation.DEAD_TREE, "offset": Vector2(-82, -6)},
+		{"path": Vegetation.CHARRED_TREE, "offset": Vector2(82, -6)},
+	]},
+	{"id": "ply2d_suite", "label": "PLY2D 2.5D SUITE (4X)", "kind": "multi_ply", "scale": 1.75, "items": [
+		{"path": "res://assets/vegetation/ply2d/ply_oak_01.stack.json", "offset": Vector2(-215, -5)},
+		{"path": "res://assets/vegetation/ply2d/ply_birch_01.stack.json", "offset": Vector2(-72, -2)},
+		{"path": "res://assets/vegetation/ply2d/ply_maple_01.stack.json", "offset": Vector2(72, 6)},
+		{"path": "res://assets/vegetation/ply2d/ply_frost_01.stack.json", "offset": Vector2(215, -2), "scale": 2.0},
+	]},
+	{"id": "ply2d_oak", "label": "PLY2D 2.5D OAK (1X)", "kind": "ply", "scale": 2.55, "offset": Vector2(0, -18), "path": "res://assets/vegetation/ply2d/ply_oak_01.stack.json"},
 	{"id": "tree_woodland_suite", "label": "TREE SUITE: WOODLAND", "kind": "multi_pptree", "scale": 0.56, "items": [
 		{"path": "res://assets/vegetation/pixel_play/tree_birch_01/tree_birch_01.pptree.json", "offset": Vector2(-225, -4)},
 		{"path": "res://assets/vegetation/pixel_play/green_tree_01/green_tree_01.pptree.json", "offset": Vector2(-75, 6)},
@@ -225,7 +237,31 @@ func _spawn_specimen(idx: int) -> void:
 	_current_rig = null
 
 	var spec: Dictionary = SPECIMENS[specimen_idx]
-	if spec["kind"] == "pptree":
+	if spec["kind"] == "ply":
+		var pt := PlyTreeScript.new()
+		pt.name = "ActivePlyTree"
+		pt.setup(str(spec["path"]), spec.get("offset", Vector2.ZERO), 0.0, float(spec.get("scale", 2.8)), 1001)
+		_stage_anchor.add_child(pt)
+		_stage_anchor.move_child(pt, 0)
+		_current_node = pt
+		_current_pptrees.append(pt)
+	elif spec["kind"] == "multi_ply":
+		var group := Node2D.new()
+		group.name = "ActiveMultiPly"
+		var items: Array = spec.get("items", [])
+		var s: float = float(spec.get("scale", 2.0))
+		for i in items.size():
+			var item: Dictionary = items[i]
+			var pt := PlyTreeScript.new()
+			pt.name = "PlyProp_%d" % i
+			var item_scale: float = float(item.get("scale", s))
+			pt.setup(str(item["path"]), item["offset"], 0.0, item_scale, 1001 + i * 37)
+			group.add_child(pt)
+			_current_pptrees.append(pt)
+		_stage_anchor.add_child(group)
+		_stage_anchor.move_child(group, 0)
+		_current_node = group
+	elif spec["kind"] == "pptree":
 		var pt := PixelPlayTreeScript.new()
 		pt.name = "ActivePPTree"
 		pt.setup(str(spec["path"]), Vector2.ZERO, 0.0, 1.0, 1001)

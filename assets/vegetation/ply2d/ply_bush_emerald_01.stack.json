@@ -1,0 +1,24 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "ply_bush_emerald_01",
+  "size": [
+    26,
+    26,
+    14
+  ],
+  "slices": 14,
+  "files": {
+    "slices": "ply_bush_emerald_01_slices.png"
+  },
+  "meta": {
+    "trunk_top": 2,
+    "canopy_radius": 11.5,
+    "height_px": 16.1,
+    "kind": "bush",
+    "leaf_colors": [
+      "#2a5d3e",
+      "#448350",
+      "#6aa862"
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "ply_maple_01",
+  "size": [
+    60,
+    60,
+    42
+  ],
+  "slices": 42,
+  "files": {
+    "slices": "ply_maple_01_slices.png"
+  },
+  "meta": {
+    "trunk_top": 15,
+    "canopy_radius": 26.4,
+    "height_px": 48.3,
+    "kind": "tree",
+    "leaf_colors": [
+      "#ad3e27",
+      "#db7432",
+      "#f2b24e"
+    ]
+  }
+}
