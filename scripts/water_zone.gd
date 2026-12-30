@@ -11,6 +11,153 @@ const Terrain = preload("res://scripts/terrain_field.gd")
 const WATER_SHADER := preload("res://shaders/water_surface.gdshader")
 const REFLECTION_SHADER := preload("res://shaders/water_reflection.gdshader")
 
+
+class WaterRippleRing extends Node2D:
+	var start_radius := 8.0
+	var end_radius := 32.0
+	var duration := 1.0
+	var peak_alpha := 0.75
+	var squash := 0.5
+	var age := 0.0
+	var seed_phase := 0.0
+
+	func _ready() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if is_zero_approx(seed_phase):
+			seed_phase = randf() * TAU
+
+	func _process(delta: float) -> void:
+		age += delta
+		if age >= duration:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _hash01(a: float) -> float:
+		var v := sin(a * 12.9898 + seed_phase * 78.233) * 43758.5453
+		return v - floorf(v)
+
+	func _plot(seen: Dictionary, p: Vector2, col: Color, size: Vector2 = Vector2.ONE) -> void:
+		var ip := Vector2i(int(roundf(p.x)), int(roundf(p.y)))
+		if seen.has(ip):
+			return
+		seen[ip] = true
+		draw_rect(Rect2(Vector2(ip), size), col)
+
+	func _draw_pixel_arc(seen: Dictionary, r: float, density: float, col: Color,
+			trough_col: Color, draw_trough: bool, seed_off: float, thick: bool = false) -> void:
+		if r < 1.5 or col.a <= 0.02:
+			return
+		var steps := maxi(18, int(ceilf(TAU * r * 1.15)))
+		for i in steps:
+			var a := float(i) / float(steps) * TAU
+			var group := floorf((a + seed_phase * 0.4 + seed_off) * 2.8)
+			var n := 0.60 * _hash01(group) + 0.40 * _hash01(floorf(a * 6.5 + seed_off))
+			if n > density:
+				continue
+			var pt := Vector2(cos(a) * r, sin(a) * r * squash)
+			if draw_trough and sin(a) > -0.15:
+				_plot(seen, pt + Vector2(0.0, 1.0), trough_col)
+			_plot(seen, pt, col, Vector2(2.0, 1.0) if (thick and absf(sin(a)) > 0.35) else Vector2.ONE)
+
+	func _draw() -> void:
+		var t := clampf(age / maxf(0.01, duration), 0.0, 1.0)
+		var r := lerpf(start_radius, end_radius, pow(t, 0.72))
+		var alpha := peak_alpha * sin(t * PI) * pow(1.0 - t, 0.36)
+		if alpha <= 0.02:
+			return
+		var seen: Dictionary = {}
+		var outer_density := lerpf(0.88, 0.38, t)
+		var crest_col := Color(0.84, 0.94, 0.95, alpha)
+		var trough_col := Color(0.08, 0.20, 0.26, alpha * 0.56)
+		_draw_pixel_arc(seen, r, outer_density, crest_col, trough_col, true, 0.0, t < 0.55)
+		if r > 5.0 and t < 0.80:
+			var inner_col := Color(0.56, 0.76, 0.79, alpha * 0.68 * (1.0 - t * 0.35))
+			_draw_pixel_arc(seen, r * 0.62, lerpf(0.74, 0.30, t), inner_col, trough_col, false, 3.7, false)
+
+
+class WaterWakePulse extends Node2D:
+	var yaw := 0.0
+	var travel_sign := 1.0
+	var half_track := 16.0
+	var arm_length := 16.0
+	var max_spread := 18.0
+	var duration := 1.0
+	var peak_alpha := 0.78
+	var squash := 0.5
+	var age := 0.0
+	var seed_phase := 0.0
+
+	func _ready() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		if is_zero_approx(seed_phase):
+			seed_phase = randf() * TAU
+
+	func _process(delta: float) -> void:
+		age += delta
+		if age >= duration:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _hash01(a: float) -> float:
+		var v := sin(a * 19.31 + seed_phase * 47.77) * 43758.5453
+		return v - floorf(v)
+
+	func _plot(seen: Dictionary, p: Vector2, col: Color, size: Vector2 = Vector2.ONE) -> void:
+		var ip := Vector2i(int(roundf(p.x)), int(roundf(p.y)))
+		if seen.has(ip):
+			return
+		seen[ip] = true
+		draw_rect(Rect2(Vector2(ip), size), col)
+
+	func _draw() -> void:
+		var t := clampf(age / maxf(0.01, duration), 0.0, 1.0)
+		var alpha := peak_alpha * sin(t * PI) * pow(1.0 - t, 0.28)
+		if alpha <= 0.02:
+			return
+		var seen: Dictionary = {}
+		var forward := Vector2.UP.rotated(yaw) * travel_sign
+		var right := Vector2.RIGHT.rotated(yaw)
+		var spread := max_spread * pow(t, 0.68)
+		var back_drift := t * 10.0
+		var density := lerpf(0.96, 0.48, t)
+		var samples := maxi(14, int(ceilf(arm_length * 1.25)))
+
+		var crest_col := Color(0.86, 0.95, 0.96, alpha)
+		var mid_col := Color(0.56, 0.76, 0.80, alpha * 0.76)
+		var trough_col := Color(0.07, 0.18, 0.24, alpha * 0.58)
+
+		for side: float in [-1.0, 1.0]:
+			for i in samples:
+				var s := float(i) / float(maxi(1, samples - 1))
+				var dash := floorf(s * 6.0 + t * 2.0)
+				if _hash01(dash * 2.1 + side * 5.3) > density * (1.0 - s * 0.28):
+					continue
+				var lat := side * (half_track + spread + s * arm_length * 0.66)
+				var back := -s * arm_length * 0.95 - back_drift
+				var d := right * lat + forward * back
+				var pt := Vector2(d.x, d.y * squash)
+				var c := crest_col if s < 0.68 else mid_col
+				# 2px bold pixel-art crest bar so V-wakes read clearly over reflections.
+				_plot(seen, pt + Vector2(0.0, 1.0), trough_col, Vector2(2.0, 1.0))
+				_plot(seen, pt, c, Vector2(2.0, 1.0) if (t < 0.65 and s < 0.72) else Vector2.ONE)
+				# Secondary trailing wave ribbon slightly inside the main V-arm.
+				if t < 0.70 and s > 0.12 and s < 0.82 and _hash01(float(i) * 1.3 + side * 8.4) < 0.72:
+					var inner_d := right * (side * (half_track + spread * 0.58 + s * arm_length * 0.40)) + forward * (back - 2.2)
+					_plot(seen, Vector2(inner_d.x, inner_d.y * squash), mid_col)
+
+			# Crisp churned whitewater foam behind each track / tire.
+			for j in 5:
+				var fj := float(j)
+				if _hash01(fj * 4.1 + side * 9.7) > (1.0 - t * 0.65):
+					continue
+				var jitter_x := (_hash01(fj * 2.3 + side) - 0.5) * 6.0
+				var lat_f := side * (half_track * 0.85 + jitter_x)
+				var back_f := -2.0 - fj * 3.2 - t * 11.0
+				var df := right * lat_f + forward * back_f
+				_plot(seen, Vector2(df.x, df.y * squash), crest_col if j < 2 else mid_col, Vector2(2.0, 1.0) if j < 2 else Vector2.ONE)
+
 var terrain: Terrain
 var ripples: Node2D  # Convenience pointer to the first pond's ripple container.
 var _ponds: Array[Dictionary] = []
@@ -123,6 +270,44 @@ func ripples_for(world_pos: Vector2) -> Node2D:
 	return _ponds[0]["ripples"]
 
 
+func spawn_ripple(world_pos: Vector2, screen_pos: Vector2, start_radius: float,
+		end_radius: float, duration: float = 1.05, peak_alpha: float = 0.72) -> Node2D:
+	var container := ripples_for(world_pos)
+	if container == null:
+		return null
+	var ring := WaterRippleRing.new()
+	ring.name = "WaterRipple"
+	ring.position = screen_pos.round()
+	ring.start_radius = start_radius
+	ring.end_radius = end_radius
+	ring.duration = duration
+	ring.peak_alpha = peak_alpha
+	ring.squash = terrain.squash if terrain != null else 0.5
+	container.add_child(ring)
+	return ring
+
+
+func spawn_wake(world_pos: Vector2, screen_pos: Vector2, yaw: float, travel_sign: float,
+		half_track: float, arm_length: float, max_spread: float,
+		duration: float = 1.0, peak_alpha: float = 0.78) -> Node2D:
+	var container := ripples_for(world_pos)
+	if container == null:
+		return null
+	var wake := WaterWakePulse.new()
+	wake.name = "WaterRipple"
+	wake.position = screen_pos.round()
+	wake.yaw = yaw
+	wake.travel_sign = travel_sign
+	wake.half_track = half_track
+	wake.arm_length = arm_length
+	wake.max_spread = max_spread
+	wake.duration = duration
+	wake.peak_alpha = peak_alpha
+	wake.squash = terrain.squash if terrain != null else 0.5
+	container.add_child(wake)
+	return wake
+
+
 func register_tank(tank: Tank) -> void:
 	_registered_tanks.append(tank)
 	for pond in _ponds:
@@ -150,6 +335,8 @@ func register_tank(tank: Tank) -> void:
 			copy.mirror_running_gear(source, _reflection_material)
 			proxy.add_child(copy)
 			parts.append(copy)
+		parts[1].delegated_draw = true
+		parts[2].attached_barrel = parts[1]
 
 		(pond["entries"] as Array).append({
 			"kind": "stack",
@@ -251,9 +438,12 @@ func sync_reflections(world_at_fn: Callable) -> void:
 				dst.position = src.position
 				dst.set_running_gear_phase(src.wheel_turns, src.belt_links)
 				dst.set_front_wheel_angles(src.front_wheel_angles)
+				dst.set_headlight_glow(src.headlight_glow, src.ambient_tint)
 				dst.set_contact_roll(src.roll_side, src.roll_angle)
 				dst.set_terrain_pose(src.terrain_pitch, src.terrain_roll,
 					src.terrain_elevation, src.water_submerge, src.tilt_yaw)
+				if dst.attached_barrel != null:
+					dst.queue_redraw()
 
 
 func clear_ripples() -> void:
