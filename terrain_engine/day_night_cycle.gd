@@ -48,6 +48,8 @@ var _beam_texture: ImageTexture
 var _haze_material: CanvasItemMaterial
 var _headlights: Array[Dictionary] = []
 var _flashes: Array[Dictionary] = []
+var _rear_lamps_overlay: Node2D
+var _rear_lamp_draws: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -78,6 +80,21 @@ func _ready() -> void:
 		})
 
 	_apply_preset(0)
+	_rear_lamps_overlay = Node2D.new()
+	_rear_lamps_overlay.name = "RearLampsOverlay"
+	_rear_lamps_overlay.z_index = 1
+	_rear_lamps_overlay.material = _haze_material
+	_rear_lamps_overlay.draw.connect(_draw_rear_lamps)
+	add_child(_rear_lamps_overlay)
+
+
+func _draw_rear_lamps() -> void:
+	for lamp: Dictionary in _rear_lamp_draws:
+		var pt := (lamp["pos"] as Vector2).round()
+		var col: Color = lamp["color"]
+		var glow := Color(col.r, col.g, col.b, col.a * 0.38)
+		_rear_lamps_overlay.draw_rect(Rect2(pt - Vector2(2.0, 1.0), Vector2(4.0, 3.0)), glow)
+		_rear_lamps_overlay.draw_rect(Rect2(pt - Vector2(1.0, 0.0), Vector2(2.0, 1.0)), col)
 
 
 func _make_radial_light_texture() -> GradientTexture2D:
@@ -233,6 +250,17 @@ func register_headlight(actor: Node2D, offset_forward: float = 39.2,
 	var light_r := _create_headlight_light("HeadlightR_%s" % actor.name, color, cull_mask)
 	var haze_l := _create_headlight_haze("HeadlightHazeL_%s" % actor.name)
 	var haze_r := _create_headlight_haze("HeadlightHazeR_%s" % actor.name)
+	var tail_light := PointLight2D.new()
+	tail_light.name = "TailLight_%s" % actor.name
+	tail_light.texture = _light_texture
+	tail_light.blend_mode = Light2D.BLEND_MODE_ADD
+	tail_light.range_z_min = -100
+	tail_light.range_z_max = 10
+	tail_light.range_item_cull_mask = cull_mask
+	tail_light.shadow_enabled = false
+	tail_light.energy = 0.0
+	tail_light.enabled = false
+	add_child(tail_light)
 
 	_headlights.append({
 		"actor": actor,
@@ -240,6 +268,7 @@ func register_headlight(actor: Node2D, offset_forward: float = 39.2,
 		"light_r": light_r,
 		"haze_l": haze_l,
 		"haze_r": haze_r,
+		"tail_light": tail_light,
 		"color": color,
 		"offset": offset_forward,
 		"base_scale": radius_scale,
@@ -279,15 +308,19 @@ func step(delta: float) -> void:
 
 	var nf := night_factor()
 	var ambient := _modulate.color if _modulate != null else Color.WHITE
+	_rear_lamp_draws.clear()
 	for entry: Dictionary in _headlights:
 		var actor := entry["actor"] as Node2D
 		var light_l := entry["light_l"] as PointLight2D
 		var light_r := entry["light_r"] as PointLight2D
 		var haze_l := entry["haze_l"] as Sprite2D
 		var haze_r := entry["haze_r"] as Sprite2D
+		var tail_light := entry.get("tail_light", null) as PointLight2D
 		if actor == null or not is_instance_valid(actor):
 			light_l.enabled = false
 			light_r.enabled = false
+			if tail_light != null:
+				tail_light.enabled = false
 			if is_instance_valid(haze_l):
 				haze_l.visible = false
 			if is_instance_valid(haze_r):
@@ -295,6 +328,52 @@ func step(delta: float) -> void:
 			continue
 		var hull_node := actor.get(&"hull") as Node2D
 		var wrecked := bool(actor.get(&"wrecked")) if actor.get(&"wrecked") != null else false
+
+		# Update rear tail / brake / reverse lights (also active in daytime for brake/reverse).
+		if not wrecked and hull_node != null and tail_light != null:
+			var is_rev := bool(actor.get(&"is_reversing")) if actor.get(&"is_reversing") != null else false
+			var is_brk := bool(actor.get(&"is_braking")) if actor.get(&"is_braking") != null else false
+			var r_col := Color.TRANSPARENT
+			var r_energy := 0.0
+			var r_scale := 0.58
+			if is_rev:
+				r_col = Color("#fff0cc")
+				r_energy = lerpf(0.32, 0.72, nf)
+				r_scale = 0.75
+			elif is_brk:
+				r_col = Color("#ff3030")
+				r_energy = lerpf(0.38, 0.85, nf)
+				r_scale = 0.82
+			elif nf > 0.05:
+				r_col = Color("#d92626")
+				r_energy = 0.30 * nf
+				r_scale = 0.58
+			if r_energy > 0.01:
+				var yaw_r := float(hull_node.get(&"yaw")) if hull_node.get(&"yaw") != null else 0.0
+				var is_tank_r := actor.get(&"turret") != null
+				var rear_y := 37.5 if is_tank_r else 33.0
+				var rear_ht := 14.0 if is_tank_r else 11.0
+				var rear_z := 12.0 if is_tank_r else 10.0
+				var back_pt := actor.position + (hull_node.call(&"project_body_point", Vector2(0.0, rear_y + 6.0), 2.0) as Vector2)
+				tail_light.position = back_pt
+				tail_light.color = r_col
+				tail_light.energy = r_energy
+				tail_light.texture_scale = r_scale
+				tail_light.enabled = true
+				# Draw pixel lamp lenses when rear faces camera / sideways (never floating over front hood).
+				if cos(yaw_r) > -0.35:
+					var lamp_col := r_col
+					lamp_col.a = clampf(0.55 + r_energy * 0.65, 0.0, 1.0)
+					for side: float in [-1.0, 1.0]:
+						var lp := actor.position + (hull_node.call(&"project_body_point", Vector2(rear_ht * side, rear_y), rear_z) as Vector2)
+						_rear_lamp_draws.append({"pos": lp, "color": lamp_col})
+			else:
+				tail_light.enabled = false
+				tail_light.energy = 0.0
+		elif tail_light != null:
+			tail_light.enabled = false
+			tail_light.energy = 0.0
+
 		if wrecked or nf <= 0.02 or hull_node == null:
 			light_l.enabled = false
 			light_r.enabled = false
@@ -359,6 +438,8 @@ func step(delta: float) -> void:
 		else:
 			var frac := life / float(entry["duration"])
 			light.energy = float(entry["peak"]) * frac * frac
+	if _rear_lamps_overlay != null:
+		_rear_lamps_overlay.queue_redraw()
 
 
 func clear_flashes() -> void:

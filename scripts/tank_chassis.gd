@@ -90,6 +90,8 @@ var _target_pitch := 0.0
 var _target_roll := 0.0
 var _turn_rate := 0.0
 var last_collision: KinematicCollision2D
+var is_braking := false
+var is_reversing := false
 
 
 func _ready() -> void:
@@ -157,7 +159,9 @@ func drive_tracks(throttle: float, steering: float, delta: float, constrain: Cal
 		# Direction changes pass through a full stop before reverse engages.
 		drive_response = SERVICE_BRAKE
 		target_speed = 0.0
+	is_braking = speed * throttle < -1.0
 	speed = move_toward(speed, target_speed, drive_response * terrain_accel_scale * delta)
+	is_reversing = speed < -2.0
 
 	var midway_yaw := start_yaw + yaw_step * 0.5
 	var across := Vector2.RIGHT.rotated(midway_yaw)
@@ -171,6 +175,8 @@ func drive_tracks(throttle: float, steering: float, delta: float, constrain: Cal
 func stop_drive() -> void:
 	velocity = Vector2.ZERO
 	_turn_rate = 0.0
+	is_braking = false
+	is_reversing = false
 
 
 func engine_load() -> float:

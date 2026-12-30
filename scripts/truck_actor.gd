@@ -56,6 +56,8 @@ var _surface_fx_cooldown := 0.0
 var _was_in_water := false
 var _prev_target_pitch := 0.0
 var _yaw_rate := 0.0
+var is_braking := false
+var is_reversing := false
 
 
 func _ready() -> void:
@@ -129,7 +131,9 @@ func drive(throttle: float, steer: float, speed_limit: float, delta: float,
 		# Opposite input brakes to a stop before it picks up speed in reverse.
 		target_speed = 0.0
 		rate = 225.0 * terrain_accel_scale
+	is_braking = target_speed * signed_speed < -1.0
 	signed_speed = move_toward(signed_speed, target_speed, rate * delta)
+	is_reversing = signed_speed < -2.0
 	var travel := signed_speed * delta
 
 	var grip := clampf(terrain_lateral_grip, 0.0, 1.0)
@@ -280,6 +284,8 @@ func restore() -> void:
 	velocity = Vector2.ZERO
 	steering_angle = 0.0
 	_yaw_rate = 0.0
+	is_braking = false
+	is_reversing = false
 	rock_pose = Vector3.ZERO
 	rock_velocity = Vector3.ZERO
 	current_surface = &"flat"

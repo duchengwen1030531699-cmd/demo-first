@@ -3,10 +3,13 @@ extends "res://scripts/tank_range.gd"
 const Enemy = preload("res://scripts/enemy_tank.gd")
 const TruckActor = preload("res://scripts/truck_actor.gd")
 const WalkerActor = preload("res://scripts/walker_actor.gd")
+const DestructibleProps = preload("res://terrain_engine/destructible_props.gd")
+const AtmosphereFX = preload("res://terrain_engine/atmosphere_fx.gd")
 
 const PLAYER_HEALTH := 5
 const TRUCK_START := Vector2(-64.0, 62.0)
 const WALKER_START := Vector2(18.0, 44.0)
+const BOARD_RADIUS := 46.0
 const VIEWPORT_CENTER := Vector2(192.0, 108.0)
 const CAMERA_LOOKAHEAD_MAX := Vector2(82.0, 48.0)
 const CAMERA_LOOKAHEAD_DEADZONE := 0.08
@@ -19,6 +22,9 @@ var exploration_mode := true
 var enemies: Array[Enemy] = []
 var truck: TruckActor
 var walker: WalkerActor
+var props: DestructibleProps
+var atmosphere: AtmosphereFX
+var boarded_vehicle: Node2D = null
 var actors: Array[Node2D] = []
 var active_index := 0
 var phase := Phase.READY
@@ -96,6 +102,16 @@ func _setup_exploration_actors() -> void:
 	walker.surface_fx_emitted.connect(_on_surface_fx)
 	water_zone.register_walker(walker)
 
+	props = DestructibleProps.new()
+	props.name = "DestructibleProps"
+	add_child(props)
+	props.populate(terrain, yard, _project)
+	props.barrel_detonated.connect(_on_barrel_detonated)
+	props.crate_shattered.connect(_on_crate_shattered)
+
+	atmosphere = AtmosphereFX.new()
+	add_child(atmosphere)
+
 	actors = [tank, truck, walker]
 	active_index = 0
 
@@ -115,13 +131,104 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_Q:
 				_select_actor((active_index + 1) % maxi(1, actors.size()))
 				return
+			KEY_E:
+				_toggle_board_vehicle()
+				return
 	super._unhandled_input(event)
+
+
+func _set_walker_collision_disabled(disabled: bool) -> void:
+	if walker == null:
+		return
+	for child in walker.get_children():
+		if child is CollisionShape2D:
+			(child as CollisionShape2D).set_deferred(&"disabled", disabled)
+
+
+func _nearest_boardable_vehicle() -> Node2D:
+	if walker == null:
+		return null
+	var best: Node2D = null
+	var best_dist := BOARD_RADIUS
+	for candidate: Node2D in [tank, truck]:
+		if candidate == null:
+			continue
+		var d := walker.position.distance_to(candidate.position)
+		if d <= best_dist:
+			best_dist = d
+			best = candidate
+	return best
+
+
+func _disembark_from(vehicle: Node2D) -> void:
+	if walker == null or vehicle == null:
+		return
+	var yaw := 0.0
+	if vehicle == tank:
+		yaw = tank.hull.yaw
+	elif vehicle == truck:
+		yaw = truck.stack.yaw
+	var half_w := (Tank.FOOTPRINT_HALF_SIZE.x if vehicle == tank else TruckActor.FOOTPRINT_HALF_SIZE.x) + 14.0
+	var right := Vector2.RIGHT.rotated(yaw)
+	var back := Vector2.DOWN.rotated(yaw)
+	var candidates := [
+		vehicle.position + Vector2(-right.x * half_w, -right.y * half_w * SQUASH),
+		vehicle.position + Vector2(right.x * half_w, right.y * half_w * SQUASH),
+		vehicle.position + Vector2(back.x * (half_w + 10.0), back.y * (half_w + 10.0) * SQUASH),
+		vehicle.position + Vector2(0.0, 26.0),
+	]
+	var chosen: Vector2 = _constrain_to_yard(candidates[0])
+	var space := get_world_2d().direct_space_state
+	for pt: Vector2 in candidates:
+		var clamped := _constrain_to_yard(pt)
+		var q := PhysicsPointQueryParameters2D.new()
+		q.position = clamped
+		q.collision_mask = 1 | 2
+		if space.intersect_point(q, 1).is_empty():
+			chosen = clamped
+			break
+	boarded_vehicle = null
+	walker.position = chosen
+	walker.restore()
+	walker.visible = true
+	walker.reset_physics_interpolation()
+	_set_walker_collision_disabled(false)
+	active_index = 2
+	_camera_switching = true
+
+
+func _toggle_board_vehicle() -> void:
+	if boarded_vehicle != null:
+		_disembark_from(boarded_vehicle)
+		return
+	if active_index == 2:
+		var v := _nearest_boardable_vehicle()
+		if v != null:
+			boarded_vehicle = v
+			walker.position = v.position
+			walker.visible = false
+			walker.reset_physics_interpolation()
+			_set_walker_collision_disabled(true)
+			_select_actor(0 if v == tank else 1)
+		return
+	var current := _active_actor()
+	if walker != null and walker.position.distance_to(current.position) <= BOARD_RADIUS:
+		boarded_vehicle = current
+		walker.position = current.position
+		walker.visible = false
+		walker.reset_physics_interpolation()
+		_set_walker_collision_disabled(true)
+	else:
+		_disembark_from(current)
 
 
 func _select_actor(idx: int) -> void:
 	if actors.is_empty():
 		return
 	var next_index := clampi(idx, 0, actors.size() - 1)
+	if next_index == 2 and boarded_vehicle != null:
+		_disembark_from(boarded_vehicle)
+		return
 	if next_index != active_index:
 		active_index = next_index
 		_camera_switching = true
@@ -220,9 +327,16 @@ func _reset_objectives() -> void:
 			truck.set_yaw(truck.yaw_for(Vector2(1.0, -0.5)))
 			truck.reset_physics_interpolation()
 		if walker != null:
+			boarded_vehicle = null
 			walker.position = _project(WALKER_START)
 			walker.restore()
+			walker.visible = true
 			walker.reset_physics_interpolation()
+			_set_walker_collision_disabled(false)
+		if props != null:
+			props.reset()
+		if atmosphere != null:
+			atmosphere.clear()
 		if exploration_mode:
 			_camera_focus = _active_actor().position
 			_camera_lookahead = Vector2.ZERO
@@ -264,11 +378,16 @@ func _advance_match(delta: float) -> void:
 	for cell in lost_cells.size():
 		lost_cells[cell] = maxf(0.0, lost_cells[cell] - delta)
 	if exploration_mode:
+		if props != null:
+			props.step(delta, tank)
 		# Gently coast inactive vehicles/actors to rest & keep their terrain synced.
 		for actor in actors:
 			if actor == tank:
 				if active_index != 0:
 					tank.drive_tracks(0.0, 0.0, delta, _constrain_to_yard)
+				continue
+			if actor == walker and boarded_vehicle != null:
+				walker.position = boarded_vehicle.position
 				continue
 			if actor != _active_actor():
 				if actor == truck:
@@ -281,6 +400,10 @@ func _advance_match(delta: float) -> void:
 			else:
 				walker.apply_terrain(terrain.sample_tank(world_pos, 0.0), delta)
 			actor.call("step_visuals", delta)
+		if atmosphere != null:
+			var active_surf_v: Variant = _active_actor().get(&"current_surface")
+			var active_surf: StringName = active_surf_v if active_surf_v != null else &"flat"
+			atmosphere.step(delta, camera_pan, _active_tanks(), active_surf, day_night.night_factor() if day_night != null else 0.0)
 		return
 	if phase != Phase.ACTIVE:
 		for enemy in enemies:
@@ -345,6 +468,13 @@ func _resolve_shot(origin: Vector2, direction: Vector2, flight_start: Vector2,
 	var hit_point := origin.lerp(endpoint, nearest) if victim != null else endpoint
 	var end_z := victim.terrain_elevation + Tank.SHOT_HEIGHT if victim != null else p_shooter_z
 	var p_cover := terrain.raycast_cover(origin_world, p_shooter_z, _world_at(hit_point), end_z)
+	if exploration_mode and props != null:
+		var prop_hit := props.raycast_hit(origin, hit_point)
+		var cover_frac := float(p_cover["fraction"]) if bool(p_cover["hit"]) else 2.0
+		if bool(prop_hit["hit"]) and float(prop_hit["fraction"]) < cover_frac:
+			var pt: Vector2 = prop_hit["point"]
+			props.trigger_hit(prop_hit["prop"], _play_shell(flight_start, pt))
+			return
 	if bool(p_cover["hit"]):
 		var block_screen := _project(p_cover["world_pos"]) - Vector2(0.0, float(p_cover["height"]) * 0.55)
 		_play_cover_hit(block_screen, direction, p_cover["kind"], _play_shell(flight_start, block_screen))
@@ -411,6 +541,22 @@ func _damage_enemy(enemy: Enemy, point: Vector2, direction: Vector2, delay: floa
 		cleared += 1
 		if cleared == enemies.size():
 			_finish(Phase.VICTORY)
+
+
+func _on_barrel_detonated(screen_pos: Vector2) -> void:
+	armor_fx.emit_at(effect_nodes, screen_pos + Vector2(0, -6), 0.52)
+	wreck_fx.emit_at(effect_nodes, screen_pos, 0.30)
+	if day_night != null:
+		day_night.flash_at(screen_pos, 2.3, Color("#ff8c38"), 0.34)
+	feedback.register_hit(screen_pos, false, true, 0.0)
+	feedback.play_cue(&"impact", -5.0, 0.85)
+	if ground_trails != null:
+		ground_trails.add_scorch(screen_pos, 15.0)
+
+
+func _on_crate_shattered(screen_pos: Vector2) -> void:
+	impact_fx.emit_at(effect_nodes, screen_pos + Vector2(0, -4), 0.30)
+	feedback.play_cue(&"tread_land", -7.0, 1.15)
 
 
 func _finish(result: Phase) -> void:
@@ -507,11 +653,22 @@ func _draw_hud() -> void:
 	var tod := day_night.preset_label() if day_night != null else "DAY"
 	hud.draw_rect(Rect2(6, 197, 290, 14), panel_bg)
 	hud.draw_rect(Rect2(6, 197, 290, 14), border, false, 1.0)
-	var controls := "W/S A/D  1-3 Swap  T:%s  F4 Studio  F Reset" % tod
+	var controls := "W/S A/D  E Board/Exit  1-3 Swap  T:%s  F Reset" % tod
 	if actor == walker:
-		controls = "WASD Shift Run  1-3 Swap  T:%s  F4 Studio  F Reset" % tod
+		controls = "WASD Shift Run  E Board  1-3 Swap  T:%s  F Reset" % tod
 	hud.draw_string(font, Vector2(11, 207), controls,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 8, PAPER)
+	# Floating board prompt when walker stands beside a vehicle.
+	if active_index == 2 and boarded_vehicle == null:
+		var near_v := _nearest_boardable_vehicle()
+		if near_v != null:
+			var label := "[E] BOARD TANK" if near_v == tank else "[E] BOARD CAR"
+			var prompt_pos := get_viewport().canvas_transform * (near_v.position + Vector2(0.0, -34.0))
+			var box := Rect2(prompt_pos.x - 42.0, prompt_pos.y - 10.0, 84.0, 13.0)
+			hud.draw_rect(box, Color(INK.r, INK.g, INK.b, 0.85))
+			hud.draw_rect(box, AMBER, false, 1.0)
+			hud.draw_string(font, Vector2(box.position.x, box.position.y + 9.5), label,
+				HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 8, AMBER)
 	# Bottom-right: compact translucent minimap.
 	_draw_minimap(Rect2(304, 154, 74, 56), 0.72)
 

@@ -36,6 +36,13 @@ func mark_count() -> int:
 	return _marks.size()
 
 
+func add_scorch(screen_pos: Vector2, radius: float = 15.0) -> void:
+	_push_mark(&"scorch", screen_pos, 0.0, radius * 2.0, radius * 2.0,
+		Color(0.06, 0.05, 0.05, 0.68), Color(0.16, 0.13, 0.10, 0.45), 45.0, 12.0)
+	_dirty = true
+	queue_redraw()
+
+
 func clear() -> void:
 	_marks.clear()
 	_states.clear()
@@ -253,6 +260,20 @@ func _draw() -> void:
 		var hl := float(m["length"]) * 0.5
 		var col: Color = m["color"]
 		col.a *= alpha_scale
+		if m["kind"] == &"scorch":
+			var rim_scorch: Color = m["rim_color"]
+			rim_scorch.a *= alpha_scale
+			const SEGS := 18
+			var outer_pts := PackedVector2Array()
+			var inner_pts := PackedVector2Array()
+			for i in SEGS:
+				var a := float(i) / float(SEGS) * TAU
+				var d := Vector2(cos(a), sin(a) * SQUASH)
+				outer_pts.append(pos + d * (hw * 1.15))
+				inner_pts.append(pos + d * (hw * 0.62))
+			draw_colored_polygon(outer_pts, rim_scorch)
+			draw_colored_polygon(inner_pts, col)
+			continue
 		var rim: Color = m["rim_color"]
 		if rim.a > 0.01:
 			rim.a *= alpha_scale
