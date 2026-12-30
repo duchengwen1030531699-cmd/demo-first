@@ -1,0 +1,13 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "Switchyard truck",
+  "size": [
+    22,
+    34,
+    11
+  ],
+  "slices": 11,
+  "files": {
+    "slices": "truck_slices.png"
+  }
+}

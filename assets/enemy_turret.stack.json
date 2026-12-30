@@ -1,0 +1,13 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "enemy_turret",
+  "slices": 6,
+  "size": [
+    24,
+    54,
+    6
+  ],
+  "files": {
+    "slices": "enemy_turret_slices.png"
+  }
+}

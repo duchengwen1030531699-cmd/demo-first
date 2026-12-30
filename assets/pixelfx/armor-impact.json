@@ -1,0 +1,985 @@
+{
+ "frames": [
+  {
+   "filename": "armor-impact 0",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 1",
+   "frame": {
+    "x": 300,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 2",
+   "frame": {
+    "x": 600,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 3",
+   "frame": {
+    "x": 900,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 4",
+   "frame": {
+    "x": 1200,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 5",
+   "frame": {
+    "x": 1500,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 6",
+   "frame": {
+    "x": 0,
+    "y": 240,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 7",
+   "frame": {
+    "x": 300,
+    "y": 240,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 8",
+   "frame": {
+    "x": 600,
+    "y": 240,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 9",
+   "frame": {
+    "x": 900,
+    "y": 240,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 10",
+   "frame": {
+    "x": 1200,
+    "y": 240,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 11",
+   "frame": {
+    "x": 1500,
+    "y": 240,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 12",
+   "frame": {
+    "x": 0,
+    "y": 480,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 13",
+   "frame": {
+    "x": 300,
+    "y": 480,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 14",
+   "frame": {
+    "x": 600,
+    "y": 480,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 15",
+   "frame": {
+    "x": 900,
+    "y": 480,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 16",
+   "frame": {
+    "x": 1200,
+    "y": 480,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 17",
+   "frame": {
+    "x": 1500,
+    "y": 480,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 18",
+   "frame": {
+    "x": 0,
+    "y": 720,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 19",
+   "frame": {
+    "x": 300,
+    "y": 720,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 20",
+   "frame": {
+    "x": 600,
+    "y": 720,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 21",
+   "frame": {
+    "x": 900,
+    "y": 720,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 22",
+   "frame": {
+    "x": 1200,
+    "y": 720,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 23",
+   "frame": {
+    "x": 1500,
+    "y": 720,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 24",
+   "frame": {
+    "x": 0,
+    "y": 960,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 25",
+   "frame": {
+    "x": 300,
+    "y": 960,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 26",
+   "frame": {
+    "x": 600,
+    "y": 960,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 27",
+   "frame": {
+    "x": 900,
+    "y": 960,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 28",
+   "frame": {
+    "x": 1200,
+    "y": 960,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 29",
+   "frame": {
+    "x": 1500,
+    "y": 960,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 30",
+   "frame": {
+    "x": 0,
+    "y": 1200,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 31",
+   "frame": {
+    "x": 300,
+    "y": 1200,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 32",
+   "frame": {
+    "x": 600,
+    "y": 1200,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 33",
+   "frame": {
+    "x": 900,
+    "y": 1200,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 34",
+   "frame": {
+    "x": 1200,
+    "y": 1200,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 35",
+   "frame": {
+    "x": 1500,
+    "y": 1200,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 36",
+   "frame": {
+    "x": 0,
+    "y": 1440,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 37",
+   "frame": {
+    "x": 300,
+    "y": 1440,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 38",
+   "frame": {
+    "x": 600,
+    "y": 1440,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 39",
+   "frame": {
+    "x": 900,
+    "y": 1440,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 40",
+   "frame": {
+    "x": 1200,
+    "y": 1440,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 41",
+   "frame": {
+    "x": 1500,
+    "y": 1440,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  },
+  {
+   "filename": "armor-impact 42",
+   "frame": {
+    "x": 0,
+    "y": 1680,
+    "w": 300,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 300,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 300,
+    "h": 240
+   },
+   "duration": 42
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/patch-gg/pixelfx",
+  "version": "1",
+  "image": "armor-impact.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 1800,
+   "h": 1920
+  },
+  "scale": "1",
+  "frameTags": [
+   {
+    "name": "armor-impact",
+    "from": 0,
+    "to": 42,
+    "direction": "forward"
+   }
+  ],
+  "pixelfx": {
+   "id": "explosions/armor-impact",
+   "name": "Explosion",
+   "fps": 24,
+   "loop": false,
+   "frames": 43,
+   "frameSize": [
+    300,
+    240
+   ],
+   "pivot": [
+    150,
+    196
+   ],
+   "columns": 6
+  }
+ }
+}

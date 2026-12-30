@@ -1,0 +1,13 @@
+{
+  "format": "ply2d-stack/1",
+  "name": "enemy_hull",
+  "slices": 8,
+  "size": [
+    32,
+    38,
+    8
+  ],
+  "files": {
+    "slices": "enemy_hull_slices.png"
+  }
+}

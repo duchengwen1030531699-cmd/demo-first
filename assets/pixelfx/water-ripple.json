@@ -1,0 +1,391 @@
+{
+ "frames": [
+  {
+   "filename": "tank-ripple 0",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 1",
+   "frame": {
+    "x": 72,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 2",
+   "frame": {
+    "x": 144,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 3",
+   "frame": {
+    "x": 216,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 4",
+   "frame": {
+    "x": 0,
+    "y": 42,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 5",
+   "frame": {
+    "x": 72,
+    "y": 42,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 6",
+   "frame": {
+    "x": 144,
+    "y": 42,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 7",
+   "frame": {
+    "x": 216,
+    "y": 42,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 8",
+   "frame": {
+    "x": 0,
+    "y": 84,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 9",
+   "frame": {
+    "x": 72,
+    "y": 84,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 10",
+   "frame": {
+    "x": 144,
+    "y": 84,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 11",
+   "frame": {
+    "x": 216,
+    "y": 84,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 12",
+   "frame": {
+    "x": 0,
+    "y": 126,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 13",
+   "frame": {
+    "x": 72,
+    "y": 126,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 14",
+   "frame": {
+    "x": 144,
+    "y": 126,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  },
+  {
+   "filename": "tank-ripple 15",
+   "frame": {
+    "x": 216,
+    "y": 126,
+    "w": 72,
+    "h": 42
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 42
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 42
+   },
+   "duration": 63
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/patch-gg/pixelfx",
+  "version": "1",
+  "image": "tank-ripple.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 288,
+   "h": 168
+  },
+  "scale": "1",
+  "frameTags": [
+   {
+    "name": "tank-ripple",
+    "from": 0,
+    "to": 15,
+    "direction": "forward"
+   }
+  ],
+  "pixelfx": {
+   "id": "water/tank-ripple",
+   "name": "Ripples",
+   "fps": 16,
+   "loop": false,
+   "frames": 16,
+   "frameSize": [
+    72,
+    42
+   ],
+   "pivot": [
+    36,
+    21
+   ],
+   "columns": 4
+  }
+ }
+}
